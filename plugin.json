@@ -1,0 +1,25 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "ongoingunderstanding",
+  "version": "0.1.0",
+  "description": "Independent versioned understanding memory MCP for projects, consulting, ideas and meaningful conversations; compatible with ThinkingCNX, ThinkingAR and ThinkingEVO.",
+  "repository": "https://github.com/funggier/OngoingUnderstanding",
+  "license": "MIT",
+  "author": {
+    "name": "funggier"
+  },
+  "extensions": {
+    "com.openai": {
+      "apps": "./.app.json",
+      "interface": {
+        "displayName": "OngoingUnderstanding",
+        "shortDescription": "Versioned understanding memory",
+        "longDescription": "Track evolving AI understanding of projects, advice, ideas and meaningful conversations in a durable revision history. Can be used independently or with ThinkingCNX, ThinkingAR and ThinkingEVO.",
+        "developerName": "funggier",
+        "category": "Productivity",
+        "capabilities": [],
+        "defaultPrompt": "Use OngoingUnderstanding independently. Read any existing relevant understanding before replying, then save a reconciled new version whenever a meaningful new understanding arises, even during casual conversation or consulting."
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+interface:
+  display_name: OngoingUnderstanding
+  short_description: Versioned understanding memory
+  default_prompt: "Use OngoingUnderstanding to recover current understanding and save material new insights, including useful consultation and conversational topics."
+policy:
+  allow_implicit_invocation: true
