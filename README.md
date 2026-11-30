@@ -26,6 +26,14 @@
 
 Each record's `kind` distinguishes projects from consulting topics and conversation themes. `project_id` is a stable **memory key** for any of these record types; it is not a filesystem path.
 
+## Windows Product lifecycle (generic command names)
+
+The connected Product uses **`Start-Plugin.cmd`, `Stop-Plugin.cmd`, `Restart-Plugin.cmd`, `Status-Plugin.cmd`** rather than the old LConnect-prefixed command names. Additional commands include `Setup-Plugin.cmd`, `Install-Plugin.cmd`, `Refresh-Plugin.cmd`, Credential and Autostart management, plus `Update-TunnelClient.cmd`. The old LConnect commands are archived locally on migration, not kept as active root commands.
+
+`Status-Plugin.cmd` checks the actual running tunnel plus an independent MCP stdio probe that verifies **exactly nine** memory tools; a tunnel component state of `not_observed` is shown separately, not mistaken for a local MCP failure. `Restart-Plugin.cmd` launches an independent restart worker, whose logs include `restart_complete` when finished. Double-clicked `.cmd` scripts pause after execution; for automation set `OU_NO_PAUSE=1`.
+
+See [Windows Plugin Commands (Thai)](docs/PLUGIN_COMMANDS_TH.md) and [Deployment (Thai)](docs/DEPLOYMENT_TH.md).
+
 ## Standalone local setup
 
 ```powershell

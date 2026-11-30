@@ -1,0 +1,85 @@
+# OngoingUnderstanding — Plugin Commands (Windows)
+
+โฟลเดอร์โปรแกรมจริง (Product): `T:\Space\Products\MCPTools\OngoingUnderstanding`
+
+Source Repository: `T:\Space\Projects\ProjectsPlugin\OngoingUnderstanding`
+
+OngoingUnderstanding เป็น MCP สำหรับความเข้าใจที่พัฒนาอย่างต่อเนื่อง โดยมี MCP tools **9 ตัว** เท่านั้น ไม่เปิด Shell หรือสิทธิ์จัดการไฟล์ทั่วไปแก่ AI. Runtime ใช้ Node.js 24+ และ tunnel-client.exe (เมื่อเชื่อม ChatGPT Cloud).
+
+## การเริ่มต้นและการควบคุม
+
+| คำสั่ง | หน้าที่ | หมายเหตุ |
+| --- | --- | --- |
+| `Setup-Plugin.cmd` | ตั้ง Tunnel ID, Organization ID, Health Port และ Runtime API key | ใช้ DPAPI เก็บ API key ใน `local-secrets\`; รันครั้งแรกหรือเมื่อแก้ค่าการเชื่อมต่อ |
+| `Start-Plugin.cmd` | เริ่ม Tunnel และ MCP | ตรวจ dependency/credential และสร้าง `mcp-conf.yaml` จากค่าที่บันทึก |
+| `Stop-Plugin.cmd` | หยุดเฉพาะ Tunnel ที่เป็นของ Product นี้ | ตรวจ PID และ executable ก่อนปิด ไม่ฆ่าโปรเซสอื่น |
+| `Restart-Plugin.cmd` | สั่ง Worker หยุดและเริ่ม Tunnel ใหม่ | จบคำสั่งทันที; เช็ก `logs\restart-*.log` สำหรับ `restart_complete` |
+| `Status-Plugin.cmd` | ตรวจ PID, `/healthz`, `/readyz` และรายการ MCP 9 Tools | ใช้ MCP stdio probe จาก Product จริง; รายงาน `not_observed` ของ Tunnel แยกจาก Local Probe |
+| `Refresh-Plugin.cmd` | ล้าง Runtime state/logs ที่สร้างอัตโนมัติ เมื่อ Tunnel หยุด | `-KeepLogs` เพื่อเก็บ Logs; ไม่ลบหน่วยความจำ/Settings |
+| `Install-Plugin.cmd` | ติดตั้ง/ตรวจ Node dependencies และ tunnel-client | `-SkipTunnelClientDownload` ใช้ binary ที่ติดตั้งแล้ว |
+| `Update-TunnelClient.cmd` | อัปเดต tunnel-client โดยใช้ GitHub Release | **หยุด Plugin ก่อน**, ต้องใช้เครือข่าย |
+
+เมื่อดับเบิลคลิกไฟล์ `.cmd` ระบบจะหยุดแสดงผลให้กดปุ่มก่อนปิดหน้าต่าง ส่วนการใช้จาก Script/Terminal ที่ไม่ต้องหยุด ให้ตั้ง `OU_NO_PAUSE=1` ภายใน Process นั้น
+
+ตัวอย่าง:
+
+```powershell
+$env:OU_NO_PAUSE = "1"
+& .\Start-Plugin.cmd -NonInteractive
+& .\Status-Plugin.cmd
+Remove-Item Env:OU_NO_PAUSE
+```
+
+`Start-MCP.cmd` ใช้เปิด **stdio MCP โดยตรง** สำหรับ Local Host (ไม่เปิด Cloud Tunnel) จึงต่างจาก `Start-Plugin.cmd`.
+
+## Credential และ Settings
+
+| คำสั่ง | หน้าที่ |
+| --- | --- |
+| `Setup-PluginCredential.cmd` | เปลี่ยนหรือจัดเก็บ Runtime API key แบบ DPAPI |
+| `Status-PluginCredential.cmd` | ตรวจการมีอยู่/ความสามารถถอดรหัส โดยไม่แสดงค่า Key |
+| `Clear-PluginCredential.cmd` | ล้าง Key ที่บันทึก (มีการยืนยัน และต้องหยุด Tunnel ก่อน) |
+| `Clear-PluginSettings.cmd` | ล้าง Credential หรือ Connection Settings ตามที่เลือก (ต้องหยุด Tunnel) |
+
+ค่าที่เชื่อมต่อเดิมได้รับการรักษาไว้ใน `local-secrets\lconnect-settings.json` เพื่อ **รองรับการย้ายจาก LConnect** ชื่อภายในนี้ไม่ใช่ชื่อคำสั่งของ Plugin และไม่จำเป็นต้องเปลี่ยนโดยพลการ. ไฟล์ DPAPI ผูกกับ Windows User/เครื่อง; ถ้าย้ายไปอีกเครื่องให้ Setup Credential ใหม่
+
+## Autostart
+
+| คำสั่ง | หน้าที่ |
+| --- | --- |
+| `Install-PluginAutostart.cmd` | สร้าง Scheduled Task ชื่อ `OngoingUnderstanding Plugin Autostart` ของผู้ใช้ปัจจุบัน |
+| `Status-PluginAutostart.cmd` | ตรวจสถานะ Task, สิทธิ์, Action และพาธ |
+| `Remove-PluginAutostart.cmd` | ถอน Scheduled Task ที่เป็นของ Plugin |
+
+Autostart ใช้ `Start-Plugin.ps1 -NonInteractive`; ไม่มีการติดตั้ง Task ให้อัตโนมัติ. ถ้าย้ายโฟลเดอร์ ให้ Remove + Install Autostart อีกครั้งเพราะ Task บันทึกพาธเดิม
+
+## ความจำความเข้าใจ
+
+`Reset-Data.bat`, `Export-Data.bat`, `Import-Data.bat`, `Verify-Data.bat` ทำงานกับ SQLite memory ของ Plugin; ไม่ลบ Source/Repository จริง. AI ยังเรียก `understanding_export` และ `understanding_import` ผ่าน MCP ได้ (Import ต้อง Preview ก่อนเสมอ)
+
+- `Reset-Data.bat` — ล้างเฉพาะความจำโดยมีการยืนยัน; Export files ยังอยู่
+- `Reset-Data.bat all --purge` — ล้างความจำและ JSON archives ในพื้นที่ Plugin (ต้องยืนยัน `PURGE ALL`)
+- `Export-Data.bat all` — ส่งออกทุกหัวข้อเป็นไฟล์ JSON Archive พร้อม Checksum (ไม่ใช่ไฟล์ ZIP)
+- `Import-Data.bat backup.json merge` — นำเข้าโดย Preview และตรวจความสัมพันธ์ Revision
+- `Verify-Data.bat` — ตรวจความถูกต้องของประวัติ Revision
+
+## การตรวจสอบจริงและสถานะ
+
+การทดสอบ Product ปัจจุบันได้ใช้ `Start-Plugin.cmd`, `Stop-Plugin.cmd`, `Restart-Plugin.cmd`, `Status-Plugin.cmd`, `Refresh-Plugin.cmd -KeepLogs`, `Install-Plugin.cmd -SkipTunnelClientDownload`, `Status-PluginCredential.cmd`, `Install/Status/Remove-PluginAutostart.cmd` โดยมีผลลัพธ์ตามที่ระบบรายงาน. ส่วน Clear/Reset ไม่ล้างข้อมูลจริงระหว่างทดสอบ และทดสอบการยืนยัน/ขอบเขตการลบด้วยฐานข้อมูลตัวอย่าง
+
+`Status-Plugin.cmd` จะแสดง `PASS` ได้เมื่อ Tunnel ready และ MCP Probe (9 Tools) ผ่าน ถึงแม้ส่วน Telemetry `/health/mcp` ของ Tunnel ยังเป็น `not_observed`; การตรวจ ChatGPT end-to-end ต้องใช้เครื่องมือ Plugin จากแชทจริงเพิ่มเติม
+
+## Source → Product
+
+เมื่อปรับโค้ด ให้หยุด Product ก่อน แล้ว Deploy:
+
+```powershell
+$env:OU_NO_PAUSE = '1'
+& 'T:\Space\Products\MCPTools\OngoingUnderstanding\Stop-Plugin.cmd'
+& 'T:\Space\Projects\ProjectsPlugin\OngoingUnderstanding\scripts\Deploy-To-Product.ps1'
+& 'T:\Space\Products\MCPTools\OngoingUnderstanding\Start-Plugin.cmd' -NonInteractive
+& 'T:\Space\Products\MCPTools\OngoingUnderstanding\Status-Plugin.cmd'
+Remove-Item Env:OU_NO_PAUSE
+```
+
+Deploy จะสำรองสคริปต์เก่าไว้ที่ `local-backups\plugin-migration-...`, ย้ายไฟล์ชื่อ `*-LConnect.*` ออกจากโฟลเดอร์ราก และไม่แตะ `data\`, `local-secrets\`, `mcp-conf.yaml`, หรือ `tunnel-client.exe`. ไฟล์ Source ใช้ Relative Paths เหมาะกับการย้ายโฟลเดอร์ แต่การผูก Cloud Tunnel/DPAPI/Autostart กับเครื่องต้องตั้งค่าใหม่เมื่อย้ายเครื่อง
