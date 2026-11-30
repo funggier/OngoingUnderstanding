@@ -6,6 +6,9 @@ $ClientPath = Join-Path $Root 'tunnel-client.exe'
 $LauncherFile = Join-Path $Root 'runtime\launcher.pid'
 $HealthFile = Join-Path $Root 'runtime\health-url.txt'
 $ConnectionHelper = Join-Path $Root 'scripts\ConnectionSettings.ps1'
+$ProcessHelper = Join-Path $Root 'scripts\PluginProcessIdentity.ps1'
+if (-not (Test-Path -LiteralPath $ProcessHelper -PathType Leaf)) { throw "Missing Plugin process identity helper: $ProcessHelper" }
+. $ProcessHelper
 $StatusCode = 0
 
 Write-Host 'OngoingUnderstanding Plugin - Status'
@@ -17,25 +20,44 @@ if (-not [int]::TryParse($TextPid,[ref]$ProcessId) -or $ProcessId -le 0) {
   Write-Host 'Tunnel process: invalid PID file'
   exit 2
 }
-$Process = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
-if (-not $Process) { Write-Host ("Tunnel process: STOPPED (stale PID "+$ProcessId+")"); exit 1 }
-if (-not [string]::Equals([IO.Path]::GetFullPath($Process.Path),[IO.Path]::GetFullPath($ClientPath),[StringComparison]::OrdinalIgnoreCase)) {
+$Identity = Get-PluginTunnelProcessIdentity -ProcessId $ProcessId -ExpectedPath $ClientPath
+if ($Identity.State -eq 'stopped') { Write-Host ("Tunnel process: STOPPED (stale PID "+$ProcessId+")"); exit 1 }
+if ($Identity.State -eq 'unverified') {
+  Write-Host 'Tunnel process: RUNNING but cannot verify executable path; Get-Process/CIM unavailable'
+  exit 2
+}
+if (-not $Identity.Owned) {
   Write-Host 'Tunnel process: PID does not belong to this Plugin'
   exit 2
 }
 Write-Host ("Tunnel process: RUNNING (PID "+$ProcessId+")")
 
 $BaseUrl = $null
+$SavedUrl = $null
+$RuntimeUrl = $null
 if (Test-Path $ConnectionHelper) {
   . $ConnectionHelper
   try {
     $Settings = Get-LConnectConnectionSettings -Root $Root
-    if ($Settings) { $BaseUrl = 'http://127.0.0.1:' + [int]$Settings.health_port }
+    if ($Settings) { $SavedUrl = 'http://127.0.0.1:' + [int]$Settings.health_port }
   } catch { Write-Warning ('Connection settings invalid: ' + $_.Exception.Message) }
 }
-if (-not $BaseUrl -and (Test-Path $HealthFile)) {
-  $Candidate = (Get-Content -LiteralPath $HealthFile -Raw).Trim().TrimEnd('/')
-  if ($Candidate -match '^http://127[.]0[.]0[.]1:[0-9]+$') { $BaseUrl = $Candidate }
+if (Test-Path -LiteralPath $HealthFile -PathType Leaf) {
+  try {
+    $Candidate = (Get-Content -LiteralPath $HealthFile -Raw).Trim().TrimEnd('/')
+    if ($Candidate -match '^http://127[.]0[.]0[.]1:([0-9]+)$') {
+      $RuntimePort = [int]$Matches[1]
+      # Verify the saved runtime port really belongs to our tunnel PID.
+      $LiveListener = Get-NetTCPConnection -State Listen -LocalPort $RuntimePort -ErrorAction SilentlyContinue |
+        Where-Object { $_.OwningProcess -eq $ProcessId }
+      if ($LiveListener) { $RuntimeUrl = $Candidate }
+      else { Write-Warning 'Runtime health URL is not owned by the expected tunnel process; ignoring it.' }
+    }
+  } catch { Write-Warning ('Could not verify runtime health URL: ' + $_.Exception.Message) }
+}
+$BaseUrl = if ($RuntimeUrl) { $RuntimeUrl } else { $SavedUrl }
+if ($RuntimeUrl -and $SavedUrl -and $RuntimeUrl -ne $SavedUrl) {
+  Write-Warning ("Tunnel currently listens at $RuntimeUrl; saved settings specify $SavedUrl. Restart-Plugin.cmd will apply the saved port.")
 }
 if (-not $BaseUrl) {
   Write-Warning 'Health URL: unavailable'

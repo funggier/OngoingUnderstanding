@@ -16,8 +16,9 @@ $Maintenance = Join-Path $Root 'scripts\TunnelClientMaintenance.ps1'
 $CredentialHelper = Join-Path $Root 'scripts\SecureCredential.ps1'
 $ConnectionHelper = Join-Path $Root 'scripts\ConnectionSettings.ps1'
 $SetupScript = Join-Path $Root 'Setup-Plugin.ps1'
+$ProcessHelper = Join-Path $Root 'scripts\PluginProcessIdentity.ps1'
 
-foreach ($Required in @($Maintenance, $CredentialHelper, $ConnectionHelper, $SetupScript)) {
+foreach ($Required in @($Maintenance, $CredentialHelper, $ConnectionHelper, $SetupScript, $ProcessHelper)) {
     if (-not (Test-Path -LiteralPath $Required -PathType Leaf)) {
         throw "Missing Plugin helper: $Required"
     }
@@ -25,6 +26,7 @@ foreach ($Required in @($Maintenance, $CredentialHelper, $ConnectionHelper, $Set
 . $Maintenance
 . $CredentialHelper
 . $ConnectionHelper
+. $ProcessHelper
 
 if (-not (Test-Path -LiteralPath $Client)) { throw "Missing tunnel client: $Client. Run Install-Plugin.cmd first." }
 if (-not (Test-Path -LiteralPath (Join-Path $Root 'plugin-mcp.mjs') -PathType Leaf)) { throw 'Missing plugin-mcp.mjs. Run Install-Plugin.cmd or deploy the complete package.' }
@@ -45,15 +47,41 @@ New-Item -ItemType Directory -Force -Path $Runtime, $LogDir | Out-Null
 if (Test-Path -LiteralPath $State) {
     $ExistingText = (Get-Content -LiteralPath $State -Raw).Trim()
     $ExistingId = 0
-    $IsValidId = [int]::TryParse($ExistingText,[ref]$ExistingId)
-    $Existing = if ($IsValidId -and $ExistingId -gt 0) { Get-Process -Id $ExistingId -ErrorAction SilentlyContinue } else { $null }
-    if ($Existing) {
-        $SameExecutable = [string]::Equals([IO.Path]::GetFullPath($Existing.Path),[IO.Path]::GetFullPath($Client),[StringComparison]::OrdinalIgnoreCase)
-        if (-not $SameExecutable) { throw "PID file points to an unrelated process ($ExistingId). Refusing to overwrite it." }
-        Write-Host "OngoingUnderstanding Plugin is already running (PID $ExistingId)."
-        return
+    if (-not [int]::TryParse($ExistingText,[ref]$ExistingId) -or $ExistingId -le 0) {
+        throw "Invalid Plugin tunnel PID file. Inspect runtime\launcher.pid before starting another instance."
     }
-    Remove-Item -LiteralPath $State -Force
+    $Identity = Get-PluginTunnelProcessIdentity -ProcessId $ExistingId -ExpectedPath $Client
+    switch ($Identity.State) {
+        'owned' {
+            Write-Host "OngoingUnderstanding Plugin is already running (PID $ExistingId)."
+            try {
+                $SavedSettings = Get-LConnectConnectionSettings -Root $Root
+                $RuntimeHealthFile = Join-Path $Runtime 'health-url.txt'
+                if ($SavedSettings -and (Test-Path -LiteralPath $RuntimeHealthFile -PathType Leaf)) {
+                    $ConfiguredUrl = 'http://127.0.0.1:' + [int]$SavedSettings.health_port
+                    $ActiveUrl = (Get-Content -LiteralPath $RuntimeHealthFile -Raw).Trim().TrimEnd('/')
+                    if ($ActiveUrl -match '^http://127[.]0[.]0[.]1:[0-9]+$' -and $ConfiguredUrl -ne $ActiveUrl) {
+                        Write-Warning "Saved health port differs from the running tunnel ($ActiveUrl). Use Restart-Plugin.cmd to apply $ConfiguredUrl."
+                    }
+                }
+            } catch {
+                Write-Warning ('Could not compare saved and active health ports: ' + $_.Exception.Message)
+            }
+            return
+        }
+        'foreign' {
+            throw "PID file points to another executable (PID $ExistingId). Refusing to overwrite it."
+        }
+        'unverified' {
+            throw "Cannot verify executable for PID $ExistingId because Windows did not return a readable process path. Refusing to start a duplicate. Run Status-Plugin.cmd or inspect the process permissions."
+        }
+        'stopped' {
+            Remove-Item -LiteralPath $State -Force
+        }
+        default {
+            throw "Unexpected process identity state for PID $ExistingId."
+        }
+    }
 }
 
 $ConnectionSettings = Get-LConnectConnectionSettings -Root $Root

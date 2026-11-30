@@ -8,6 +8,10 @@ $ErrorActionPreference = 'Stop'
 $Root = (Resolve-Path -LiteralPath $Root).Path
 $LogDir = Join-Path $Root 'logs'
 $RuntimeDir = Join-Path $Root 'runtime'
+$ExpectedTunnel = Join-Path $Root 'tunnel-client.exe'
+$IdentityHelper = Join-Path $Root 'scripts\PluginProcessIdentity.ps1'
+if(-not(Test-Path -LiteralPath $IdentityHelper -PathType Leaf)){throw "Missing process identity helper: $IdentityHelper"}
+. $IdentityHelper
 New-Item -ItemType Directory -Force -Path $LogDir,$RuntimeDir | Out-Null
 $Stamp = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
 $LogFile = Join-Path $LogDir ('restart-'+$Stamp+'.log')
@@ -39,7 +43,15 @@ try {
   while([DateTimeOffset]::UtcNow -lt $Deadline) {
     if(Test-Path $State) {
       $TunnelPid = 0
-      if([int]::TryParse((Get-Content $State -Raw).Trim(),[ref]$TunnelPid) -and (Get-Process -Id $TunnelPid -ErrorAction SilentlyContinue)) {
+      if([int]::TryParse((Get-Content $State -Raw).Trim(),[ref]$TunnelPid) -and $TunnelPid -gt 0) {
+        $TunnelIdentity = Get-PluginTunnelProcessIdentity -ProcessId $TunnelPid -ExpectedPath $ExpectedTunnel
+        if(-not $TunnelIdentity.Owned){
+          if($TunnelIdentity.State -eq 'foreign' -or $TunnelIdentity.State -eq 'unverified'){
+            throw ('Restart cannot confirm the new tunnel PID '+$TunnelPid+' is owned by this Plugin ('+$TunnelIdentity.State+')')
+          }
+          Start-Sleep -Milliseconds 500
+          continue
+        }
         try {
           $Ready = Invoke-WebRequest -UseBasicParsing -Uri ($Url+'/readyz') -TimeoutSec 2
           if($Ready.StatusCode -eq 200) {

@@ -33,6 +33,16 @@ test("tunnel configuration, restart worker and autostart all invoke generic plug
   assert.ok(worker.includes("'Stop-Plugin.ps1'"));
   assert.ok(worker.includes("'Start-Plugin.ps1'"));
   assert.ok(worker.includes("restart_complete"));
+  assert.ok(worker.includes("PluginProcessIdentity.ps1"));
+  assert.ok(worker.includes("Get-PluginTunnelProcessIdentity"));
+  const identity=fs.readFileSync(path.join(root,"scripts/PluginProcessIdentity.ps1"),"utf8");
+  for(const name of ["Start-Plugin.ps1","Stop-Plugin.ps1","Status-Plugin.ps1"]){
+    const script=fs.readFileSync(path.join(root,name),"utf8");
+    assert.ok(script.includes("PluginProcessIdentity.ps1"),name+" must load identity helper");
+    assert.ok(script.includes("Get-PluginTunnelProcessIdentity"),name+" must validate PID ownership");
+    assert.ok(!script.includes("GetFullPath($Process.Path)"),name+" must not normalize an unverified Path");
+  }
+  assert.ok(identity.includes("Get-CimInstance"),"must support CIM fallback");
   assert.ok(!worker.includes("-Wait -PassThru"),"must not wait on persistent process tree");
 });
 test("repository has a deployer and a local MCP catalog probe",()=>{

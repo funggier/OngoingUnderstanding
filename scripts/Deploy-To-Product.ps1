@@ -14,7 +14,7 @@ if(Test-Path $PidFile){
   $Raw=(Get-Content $PidFile -Raw).Trim()
   $Id=0
   if([int]::TryParse($Raw,[ref]$Id) -and $Id -gt 0 -and (Get-Process -Id $Id -ErrorAction SilentlyContinue)){
-    throw "Product tunnel is running as PID $Id; use Stop-Plugin.cmd (or existing Stop-LConnect.cmd) first. No running binaries will be replaced."
+    throw "Product tunnel is running as PID $Id; use Stop-Plugin.cmd first. No running binaries will be replaced."
   }
 }
 $Commands=@(
@@ -26,7 +26,7 @@ $Commands=@(
 $RootFiles=@('plugin-mcp.mjs','package.json','package-lock.json','README.md','LICENSE','plugin.json','.app.json','mcp.json','Reset-Data.bat','Export-Data.bat','Import-Data.bat','Verify-Data.bat','Start-MCP.cmd')
 foreach($cmd in $Commands){ $RootFiles+=($cmd+'.ps1');$RootFiles+=($cmd+'.cmd') }
 $ScriptFiles=@('ConnectionSettings.ps1','SecureCredential.ps1','TunnelClientMaintenance.ps1',
-  'PluginAutostart.ps1','Restart-PluginWorker.ps1','Probe-PluginMcp.mjs')
+  'PluginAutostart.ps1','Restart-PluginWorker.ps1','Probe-PluginMcp.mjs','PluginProcessIdentity.ps1')
 $Required=@($RootFiles|ForEach-Object{Join-Path $Source $_})+
           @($ScriptFiles|ForEach-Object{Join-Path $Source ('scripts\'+$_)})
 foreach($f in $Required){if(-not(Test-Path -LiteralPath $f -PathType Leaf)){throw "Missing source file: $f"}}

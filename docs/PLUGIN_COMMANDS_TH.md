@@ -11,10 +11,10 @@ OngoingUnderstanding เป็น MCP สำหรับความเข้า
 | คำสั่ง | หน้าที่ | หมายเหตุ |
 | --- | --- | --- |
 | `Setup-Plugin.cmd` | ตั้ง Tunnel ID, Organization ID, Health Port และ Runtime API key | ใช้ DPAPI เก็บ API key ใน `local-secrets\`; รันครั้งแรกหรือเมื่อแก้ค่าการเชื่อมต่อ |
-| `Start-Plugin.cmd` | เริ่ม Tunnel และ MCP | ตรวจ dependency/credential และสร้าง `mcp-conf.yaml` จากค่าที่บันทึก |
-| `Stop-Plugin.cmd` | หยุดเฉพาะ Tunnel ที่เป็นของ Product นี้ | ตรวจ PID และ executable ก่อนปิด ไม่ฆ่าโปรเซสอื่น |
+| `Start-Plugin.cmd` | เริ่ม Tunnel และ MCP | ตรวจ dependency/credential สร้าง `mcp-conf.yaml` และยืนยัน PID ที่มีอยู่ด้วย Get-Process/CIM; หากยืนยันตัว Process ไม่ได้จะไม่เปิดซ้ำ |
+| `Stop-Plugin.cmd` | หยุดเฉพาะ Tunnel ที่เป็นของ Product นี้ | ตรวจ PID และ executable ด้วย Get-Process/CIM ก่อนปิด หากพาธอ่านไม่ได้จะหยุดอย่างปลอดภัยแทนการเสี่ยงปิด Process อื่น |
 | `Restart-Plugin.cmd` | สั่ง Worker หยุดและเริ่ม Tunnel ใหม่ | จบคำสั่งทันที; เช็ก `logs\restart-*.log` สำหรับ `restart_complete` |
-| `Status-Plugin.cmd` | ตรวจ PID, `/healthz`, `/readyz` และรายการ MCP 9 Tools | ใช้ MCP stdio probe จาก Product จริง; รายงาน `not_observed` ของ Tunnel แยกจาก Local Probe |
+| `Status-Plugin.cmd` | ตรวจ PID, `/healthz`, `/readyz` และรายการ MCP 9 Tools | ตรวจตัวตน Process ผ่าน Get-Process/CIM และ MCP stdio probe จาก Product จริง; รายงาน `not_observed` ของ Tunnel แยกจาก Local Probe |
 | `Refresh-Plugin.cmd` | ล้าง Runtime state/logs ที่สร้างอัตโนมัติ เมื่อ Tunnel หยุด | `-KeepLogs` เพื่อเก็บ Logs; ไม่ลบหน่วยความจำ/Settings |
 | `Install-Plugin.cmd` | ติดตั้ง/ตรวจ Node dependencies และ tunnel-client | `-SkipTunnelClientDownload` ใช้ binary ที่ติดตั้งแล้ว |
 | `Update-TunnelClient.cmd` | อัปเดต tunnel-client โดยใช้ GitHub Release | **หยุด Plugin ก่อน**, ต้องใช้เครือข่าย |
@@ -62,6 +62,15 @@ Autostart ใช้ `Start-Plugin.ps1 -NonInteractive`; ไม่มีการ
 - `Export-Data.bat all` — ส่งออกทุกหัวข้อเป็นไฟล์ JSON Archive พร้อม Checksum (ไม่ใช่ไฟล์ ZIP)
 - `Import-Data.bat backup.json merge` — นำเข้าโดย Preview และตรวจความสัมพันธ์ Revision
 - `Verify-Data.bat` — ตรวจความถูกต้องของประวัติ Revision
+
+## การแก้ไขการตรวจ Process และ Restart (2026-12-01)
+
+- `Start-Plugin.ps1`, `Stop-Plugin.ps1` และ `Status-Plugin.ps1` ไม่ส่งพาธว่างจาก `Get-Process.Path` เข้า `[IO.Path]::GetFullPath()`; ใช้ `scripts/PluginProcessIdentity.ps1` ร่วมกัน
+- หาก Windows ไม่คืนพาธ Process ให้ตรวจ `Win32_Process.ExecutablePath` ผ่าน CIM สำรอง หากยังยืนยัน PID ไม่ได้จะไม่หยุดหรือเปิด Tunnel ซ้ำ
+- `Restart-PluginWorker.ps1` ตรวจความเป็นเจ้าของ PID ของ Tunnel ที่เปิดใหม่ก่อนยืนยัน `readyz`
+- `Status-Plugin.cmd` ตรวจพอร์ตจริงจาก Listener ที่เป็นของ PID และแสดงคำเตือนเมื่อ Settings กับ Runtime Port ไม่ตรงกัน โดยไม่เปลี่ยน Settings เอง
+- Product จริงผ่าน: Stop PID 9572 → Start PID 7436 (18051) → Restart PID 7436 เป็น 10872, มี `restart_complete`, Worker สิ้นสุด, `healthz`/`readyz` ผ่าน และ MCP 9 Tools ครบ
+- Unit/integration tests 18/18 ผ่าน และตรวจ PowerShell Syntax ของไฟล์ที่ปรับปรุงครบ
 
 ## การตรวจสอบจริงและสถานะ
 
