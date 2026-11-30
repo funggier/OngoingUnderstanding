@@ -12,13 +12,13 @@ foreach($name in @('package.json','package-lock.json','README.md','Reset-Data.ba
 }
 $entry=Join-Path $Target 'lconnect-mcp.mjs'
 $before=if(Test-Path $entry){Get-Content -LiteralPath $entry -Raw}else{''}
-if($before -and $before -notmatch 'OngoingUnderstanding seven-tool|registerFilesystemTools'){
+if($before -and $before -notmatch 'OngoingUnderstanding (seven|nine)-tool|registerFilesystemTools'){
   throw 'Existing entrypoint is not an identified LConnect compatibility entrypoint; refusing to overwrite'
 }
 $backup=Join-Path $Target 'runtime\lconnect-mcp.before-ongoingunderstanding.mjs'
 New-Item -ItemType Directory -Path (Join-Path $Target 'runtime') -Force | Out-Null
 if($before -and -not(Test-Path $backup)){Copy-Item -LiteralPath $entry -Destination $backup}
-$code="// OngoingUnderstanding seven-tool runtime; replaces LConnect's 154-tool catalog.`nimport { startServer } from './src/mcp.mjs';`nawait startServer();`n"
+$code="// OngoingUnderstanding nine-tool runtime; replaces LConnect's 154-tool catalog.`nimport { startServer } from './src/mcp.mjs';`nawait startServer();`n"
 [IO.File]::WriteAllText($entry,$code,[Text.UTF8Encoding]::new($false))
 Push-Location $Target
 try{
@@ -27,5 +27,5 @@ try{
   & node --check lconnect-mcp.mjs
   if($LASTEXITCODE -ne 0){throw 'entrypoint syntax failed'}
 }finally{Pop-Location}
-Write-Host 'Product deployed: OngoingUnderstanding scoped seven-tool runtime. Connection credentials and data were preserved.'
+Write-Host 'Product deployed: OngoingUnderstanding scoped nine-tool runtime. Connection credentials and data were preserved.'
 Write-Host 'Restart existing tunnel to activate the new catalog.'

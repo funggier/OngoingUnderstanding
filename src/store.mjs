@@ -149,8 +149,8 @@ export class UnderstandingStore {
       .all(id, ensureInteger(limit, "limit", 1, 100), ensureInteger(offset, "offset", 0));
     return { project_id: id, total: this.db.prepare("SELECT count(*) n FROM revisions WHERE project_id=?").get(id).n, revisions: rows };
   }
-  save({ project_id, kind = "project", title, repository = "", expected_revision, understanding, change_reason, source_refs = [], request_id = null }) {
-    if (!["project","topic","conversation"].includes(kind)) fail("VALIDATION","kind must be project/topic/conversation");
+  save({ project_id, kind, title, repository = "", expected_revision, understanding, change_reason, source_refs = [], request_id = null }) {
+    if (kind !== undefined && !["project","topic","conversation"].includes(kind)) fail("VALIDATION","kind must be project/topic/conversation");
     const id = ensureId(project_id);
     ensureInteger(expected_revision, "expected_revision", 0);
     const normalized = normalizeSnapshot(understanding);
@@ -169,16 +169,17 @@ export class UnderstandingStore {
           return { saved: false, replay: true, ...checkedRevision(idem) };
         }
       }
+      const resolvedKind = kind ?? existing?.kind ?? "project";
       const current = existing?.current_revision ?? 0;
       if (current !== expected_revision) fail("STALE", `Current R${current} differs from expected R${expected_revision}; read and synthesize again before saving`);
       if (current) {
         const before = this.db.prepare("SELECT snapshot FROM revisions WHERE project_id=? AND revision=?").get(id, current);
         if (before.snapshot === snapshot) return { saved: false, unchanged: true, ...this.readCurrent(id) };
       }
-      if (existing && existing.kind !== kind) fail("CONFLICT", "Memory kind mismatch; read existing record and use its kind");
+      if (existing && existing.kind !== resolvedKind) fail("CONFLICT", "Memory kind mismatch; read existing record and use its kind");
       if (!existing) {
         this.db.prepare("INSERT INTO projects(project_id,kind,title,repository,current_revision,created_at,updated_at) VALUES(?,?,?,?,0,?,?)")
-          .run(id, kind, ensureText(title ?? project_id, "title", 160), repo, stamp, stamp);
+          .run(id, resolvedKind, ensureText(title ?? project_id, "title", 160), repo, stamp, stamp);
       }
       const prev = current ? this.db.prepare("SELECT hash FROM revisions WHERE project_id=? AND revision=?").get(id,current)?.hash : "";
       if (current && !prev) fail("INTEGRITY", "Missing predecessor revision");
@@ -241,7 +242,52 @@ export class UnderstandingStore {
     const payload={format:FORMAT,exported_at:now(),project,revisions};
     return { ...payload, checksum:sha256(JSON.stringify(payload)) };
   }
-  importSnapshot(archive,{mode="merge"}={}) {
+  inspectSnapshotImport(archive,{mode="merge"}={}) {
+    if(!["merge","replace"].includes(mode)) fail("VALIDATION","mode must be merge or replace");
+    if(!archive || typeof archive!=="object" || archive.format!==FORMAT) fail("VALIDATION","Unsupported export schema");
+    const {checksum,...payload}=archive;
+    if(sha256(JSON.stringify(payload))!==checksum) fail("INTEGRITY","Export checksum failed");
+    const p=archive.project,id=ensureId(p?.project_id);
+    if(!Array.isArray(archive.revisions)||archive.revisions.length<1 || archive.revisions.length>100000) fail("VALIDATION","Invalid revision list");
+    if(p.current_revision!==archive.revisions.length) fail("INTEGRITY","Export head revision mismatch");
+    if(!["project","topic","conversation"].includes(p.kind??"project"))fail("VALIDATION","Invalid memory kind in archive");
+    let previous="";
+    for(let i=0;i<archive.revisions.length;i++){
+      const r=archive.revisions[i];
+      if(r.project_id!==id || r.revision!==i+1 || r.prev_hash!==previous)
+        fail("INTEGRITY",`Invalid imported ancestry at R${i+1}`);
+      checkedRevision(r);
+      normalizeSnapshot(JSON.parse(r.snapshot));
+      previous=r.hash;
+    }
+    this.verifyProject(id);
+    const local=this.projectRow(id);
+    const localRows=local?this.db.prepare("SELECT hash FROM revisions WHERE project_id=? ORDER BY revision").all(id):[];
+    if(mode==="merge" && local && local.kind !== (p.kind??"project")) fail("CONFLICT","Memory kind differs from imported record");
+    if(mode==="merge" && local){
+      const overlap=Math.min(localRows.length,archive.revisions.length);
+      for(let i=0;i<overlap;i++)
+        if(localRows[i].hash!==archive.revisions[i].hash)
+          fail("CONFLICT",`Diverged history at R${i+1}; merge cannot rewrite it`);
+    }
+    const before=localRows.length;
+    const incoming=archive.revisions.length;
+    return {project_id:id,kind:p.kind??"project",title:p.title,existing_revisions:before,
+      incoming_revisions:incoming,existing_head_hash:localRows.at(-1)?.hash??"",
+      incoming_head_hash:previous,action:mode==="replace"&&!!local?"replace":before>=incoming?"unchanged":local?"extend":"create",
+      revisions_to_import:mode==="replace"?incoming:Math.max(0,incoming-before)};
+  }
+  importBatch(archives,{mode="merge"}={}) {
+    if(!Array.isArray(archives)||archives.length<1||archives.length>1000)fail("VALIDATION","A non-empty batch of at most 1000 archives is required");
+    const ids=new Set();
+    for(const archive of archives){
+      const inspection=this.inspectSnapshotImport(archive,{mode});
+      if(ids.has(inspection.project_id))fail("VALIDATION","Duplicate memory ID in import bundle");
+      ids.add(inspection.project_id);
+    }
+    return this.transact(()=>archives.map(archive=>this.importSnapshot(archive,{mode,inTransaction:true})));
+  }
+  importSnapshot(archive,{mode="merge",inTransaction=false}={}) {
     if(!["merge","replace"].includes(mode)) fail("VALIDATION","mode must be merge or replace");
     if(!archive || typeof archive!=="object" || archive.format!==FORMAT) fail("VALIDATION","Unsupported export schema");
     const {checksum,...payload}=archive;
@@ -257,7 +303,7 @@ export class UnderstandingStore {
       previous=r.hash;
     }
     if(p.current_revision!==archive.revisions.length) fail("INTEGRITY","Export head revision mismatch");
-    return this.transact(()=>{
+    const work=()=>{
       const local=this.projectRow(id);
       const localRows=local?this.db.prepare("SELECT hash FROM revisions WHERE project_id=? ORDER BY revision").all(id):[];
       if(mode==="merge" && local){
@@ -279,7 +325,8 @@ export class UnderstandingStore {
       }
       this.db.prepare("UPDATE projects SET current_revision=?,updated_at=? WHERE project_id=?").run(p.current_revision,p.updated_at,id);
       return {imported:archive.revisions.length-first,project_id:id,current_revision:p.current_revision,replaced:mode==="replace" && !!local};
-    });
+    };
+    return inTransaction ? work() : this.transact(work);
   }
   resetProject(projectId) {
     const id=ensureId(projectId);
@@ -306,9 +353,14 @@ export function createArchiveFile(store,projectId) {
 }
 export function readArchiveFile(store,fileName) {
   const imports=path.join(store.dataDir,"imports"), exports=path.join(store.dataDir,"exports");
+  resolveSafeArchive(imports,fileName); // validate basename before searching existing directories
   for(const dir of [imports,exports]){
+    if (!fs.existsSync(dir)) continue;
+    const directoryInfo=fs.lstatSync(dir);
+    if(directoryInfo.isSymbolicLink() || !directoryInfo.isDirectory()) fail("VALIDATION","Archive folder must be a regular directory");
     const full=resolveSafeArchive(dir,fileName);
     if(fs.existsSync(full)){
+      if(fs.lstatSync(full).isSymbolicLink()) fail("VALIDATION","Archive cannot be a symbolic link");
       if(!fs.statSync(full).isFile() || fs.statSync(full).size>25_000_000) fail("LIMIT","Archive size exceeds 25MB");
       return JSON.parse(fs.readFileSync(full,"utf8"));
     }

@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 import { UnderstandingStore } from "./store.mjs";
+import { exportUnderstanding, importUnderstanding } from "./archive.mjs";
 
 const projectId = z.string().min(1).max(80).describe("Stable memory key for a project OR a discussion topic, e.g. auralweaveapo, topic-writing-ideas; never a filesystem path");
 const evidence = z.object({
@@ -20,13 +21,13 @@ const snapshot = z.object({
 }).strict();
 
 export function createServer(store = new UnderstandingStore({dataDir:process.env.OU_DATA_DIR})) {
-  const server = new McpServer({ name:"OngoingUnderstanding",version:"0.1.0" });
+  const server = new McpServer({ name:"OngoingUnderstanding",version:"0.2.0" });
   const reply = (value,err=false)=>({content:[{type:"text",text:JSON.stringify(value)}],...(err?{isError:true}:{})});
   const tool = (name,description,schema,fn)=>server.tool(name,description,schema,async args=>{
     try{return reply(await fn(args));}
     catch(error){return reply({code:error.code??"ERROR",error:error.message},true);}
   });
-  tool("projects_list","List the stored understanding records for projects, consulting topics and meaningful ongoing conversations. Does not inspect source repositories or chats.",{},()=>({projects:store.listProjects()}));
+  tool("understandings_list","List the stored understanding records for projects, consulting topics and meaningful ongoing conversations. Does not inspect source repositories or chats.",{},()=>({projects:store.listProjects()}));
   tool("understanding_read","Read current synthesized understanding for a project or conversational topic and its revision. Call when entering a relevant topic and before saving. This is AI-authored memory, not live chat history.",{
     project_id:projectId,
   },({project_id})=>store.readCurrent(project_id));
@@ -57,11 +58,21 @@ export function createServer(store = new UnderstandingStore({dataDir:process.env
   tool("revisions_search","Search stored understanding history by keyword across one project or all projects; returns bounded excerpts and revision references.",{
     query:z.string().min(1).max(200),project_id:projectId.optional(),limit:z.number().int().min(1).max(100).optional(),
   },({query,project_id,limit})=>store.search(query,{project_id,limit}));
+  tool("understanding_export","Export one project/topic or ALL saved understanding records (including revision history) to a checksum-protected JSON archive under this plugin's data/exports directory. No arbitrary filesystem access.",{
+    project_id:projectId.optional().describe("Project/topic ID or 'all' (default)"),
+  },({project_id})=>exportUnderstanding(store,{project_id:project_id??"all"}));
+  tool("understanding_import","Preview or apply a versioned understanding archive from this plugin's data/imports or data/exports folder. PREVIEW is default. To apply, supply preview_token from a previous preview. Merge forbids divergent ancestry; replace additionally requires explicit user authorization and allow_replace=true, and automatically backs up overwritten records.",{
+    filename:z.string().min(6).max(205).describe("Archive basename only, e.g. all-2026-12-01.json. Copy files into data/imports or use existing data/exports files; arbitrary paths forbidden."),
+    mode:z.enum(["merge","replace"]).optional(),
+    apply:z.boolean().optional().describe("False by default: preview/check without changes. True: apply with preview_token."),
+    preview_token:z.string().length(64).optional().describe("Token returned by a prior preview of this exact file, mode and current memory state."),
+    allow_replace:z.boolean().optional().describe("Only for explicitly user-authorized replace; existing records are auto-backed-up."),
+  },args=>importUnderstanding(store,args));
   return {server,store};
 }
 export async function startServer() {
   const { server }=createServer();
-  console.error("OngoingUnderstanding starting: seven scoped tools for project, topic and conversational understanding");
+  console.error("OngoingUnderstanding starting: nine scoped tools including safe import/export for project, topic and conversational understanding");
   await server.connect(new StdioServerTransport());
 }
 if(process.argv[1] && import.meta.url === new URL(`file:///${process.argv[1].replaceAll("\\","/")}`).href){

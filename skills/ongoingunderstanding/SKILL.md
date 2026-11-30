@@ -18,7 +18,7 @@ Do not require the user to say "save" or "this is a project" before recording a 
 
 ## Required checkpoint workflow
 
-1. **Recognize and identify scope.** Use `projects_list` when the topic key is uncertain. Choose a stable, specific `project_id` key using lowercase letters, digits, hyphens, dots or underscores; reuse rather than duplicate a topic under new IDs. Keep unrelated topics separate.
+1. **Recognize and identify scope.** Use `understandings_list` when the topic key is uncertain. Choose a stable, specific `project_id` key using lowercase letters, digits, hyphens, dots or underscores; reuse rather than duplicate a topic under new IDs. Keep unrelated topics separate.
 2. **Read latest.** Call `understanding_read` for the relevant record before updating it or when resumed across sessions. This is saved context, not proof of present external state.
 3. **Analyze.** Reconcile previous understanding with new information. Distinguish additive, superseded, contradictory, verified and uncertain claims. A new insight may change what the AI understands without requiring a new task or deliverable.
 4. **Synthesize a complete replacement.** Keep the current goal/topic, active requirements (when applicable), accepted decisions, current understanding, open questions, next steps (possibly empty), and evidence with observed/reported/inferred/unknown status. **Compact means re-evaluate old plus new into an updated understanding, not merely shorten or concatenate text.**
@@ -44,9 +44,20 @@ Never invent numerical scores, evidence, tool outputs or a work completion. Do n
 
 ## Tool boundaries and lifecycle
 
-Exactly **seven** MCP tools: `projects_list`, `understanding_read`, `understanding_save`, `revisions_list`, `revision_read`, `revisions_compare`, `revisions_search`.
+Exactly **nine** MCP tools: `understandings_list`, `understanding_read`, `understanding_save`, `revisions_list`, `revision_read`, `revisions_compare`, `revisions_search`, `understanding_export`, `understanding_import`.
 
-Export, import, reset, backups, start, stop and restart are **local administrator/operator actions** via .bat/.cmd, not AI-exposed destructive MCP tools.
+**AI can export and import** when requested. To export, call `understanding_export` for a specific memory ID or `project_id="all"`; the tool returns a JSON archive filename and exact local location in `data/exports`. Export archives preserve revision history and include integrity checksums.
+
+**Import safety workflow:**
+1. The archive must already be in this plugin's `data/imports/` or `data/exports/` folder. Use only its **filename**, never arbitrary paths.
+2. Call `understanding_import` with `filename` (and `mode`: merge or replace). By default this is **preview only**; inspect the affected IDs, additions, revisions, conflicts and overwrites.
+3. Prefer **merge**, which rejects diverged histories rather than overwriting. For a real import use `apply=true` and the `preview_token` returned by the preview. If either the file or current memory changed, preview again.
+4. **Replace** is destructive to the selected existing histories: only use it when the user expressly instructed replacement. Use `mode="replace"`, `apply=true`, `preview_token`, and `allow_replace=true`. The server automatically exports the existing records as backups before applying.
+5. After applying, call `understanding_read` on affected topics or `understandings_list` to verify the outcome. Do not claim a successful import from a preview alone.
+
+Do not transfer exported content outside the user's chosen location without user authorization; memory may contain private details. The plugin itself does not upload files to ChatGPT or GitHub automatically.
+
+**Reset, purge, start, stop, restart** remain local administrator/operator actions via .bat/.cmd, and are **not** available as AI-exposed destructive MCP tools. Local Export/Import .bat commands remain available as alternatives.
 
 The Skill provides a checkpoint policy, but cannot guarantee automatic tool invocation on every turn or access messages outside the host's provided context. It cannot automatically store data when its MCP runtime is disconnected.
 

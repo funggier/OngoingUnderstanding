@@ -20,7 +20,7 @@ OngoingUnderstanding เป็น **Plugin ความจำความเข�
 
 AI เป็นผู้ตัดสินใจ/สังเคราะห์ความเข้าใจ MCP ทำหน้าที่บันทึก ตรวจการเขียนชนกัน เก็บประวัติและเรียกคืน ไม่มี MCP tool ที่ใช้ลบไฟล์หรือรัน shell
 
-ฐานข้อมูล SQLite อยู่ใน `data/understanding.sqlite`; 7 MCP tools เท่านั้น การ Reset, Import, Export และ start/stop/restart ผ่านสคริปต์ฝั่งผู้ใช้
+ฐานข้อมูล SQLite อยู่ใน `data/understanding.sqlite`; 9 MCP tools เท่านั้น: เพิ่ม understanding_export และ understanding_import ให้ AI สั่งส่งออก/นำเข้าได้ โดย Import ต้อง Preview ก่อนและใช้ preview_token เมื่อสั่งลงมือจริง Merge ไม่เขียนทับประวัติที่แตกต่าง ส่วน Replace ต้องมีคำสั่งชัดเจนและสำรองข้อมูลเก่าก่อน การ Reset และ start/stop/restart ยังคงอยู่ฝั่งผู้ใช้
 
 MCP ไม่สามารถดักอ่านข้อความทั้งหมดจาก ChatGPT โดยอัตโนมัติ ต้องมีการเรียกใช้โดย AI และไม่สามารถบังคับแบบสมบูรณ์ทุก turn ได้หาก Host ไม่มี hooks. ถ้าต้องต่อข้าม Session การบันทึกต้องสำเร็จจริงก่อน Context เดิมสูญหาย
 

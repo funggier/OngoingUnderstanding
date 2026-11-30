@@ -1,82 +1,92 @@
 import fs from "node:fs";
 import path from "node:path";
-import { createHash } from "node:crypto";
 import { createInterface } from "node:readline/promises";
 import { stdin, stdout } from "node:process";
-import { UnderstandingStore, createArchiveFile, readArchiveFile, resolveSafeArchive } from "./store.mjs";
+import { UnderstandingStore } from "./store.mjs";
+import { exportUnderstanding, importUnderstanding } from "./archive.mjs";
 
 async function ask(message) {
-  const ui=createInterface({input:stdin,output:stdout});
-  try{return (await ui.question(message)).trim();}finally{ui.close();}
+  const ui = createInterface({input:stdin,output:stdout});
+  try { return (await ui.question(message)).trim(); }
+  finally { ui.close(); }
 }
-const usage=`OngoingUnderstanding local maintenance (NOT exposed as MCP tools)
+const usage = `OngoingUnderstanding local maintenance
 Usage:
   node src/admin.mjs list
-  node src/admin.mjs verify <project-id|all>
-  node src/admin.mjs export <project-id|all>
-  node src/admin.mjs import [filename.json] [merge|replace]
-  node src/admin.mjs reset [project-id|all]
-Archives: data/exports/*.json; copy external files into data/imports/ before import.
-Reset does not delete exports, credentials, source repositories or other MCP apps.`;
-const [command,first,second]=process.argv.slice(2);
-const store=new UnderstandingStore({dataDir:process.env.OU_DATA_DIR});
-const hash=s=>createHash("sha256").update(s).digest("hex");
-function writeArchive(filename,payload){
-  const dir=path.join(store.dataDir,"exports");
-  fs.mkdirSync(dir,{recursive:true});
-  const name=resolveSafeArchive(dir,filename), tmp=name+".tmp";
-  const data=JSON.stringify(payload,null,2)+"\n";
-  fs.writeFileSync(tmp,data,{encoding:"utf8",flag:"wx",mode:0o600});
-  fs.renameSync(tmp,name);
-  return {file:name,bytes:Buffer.byteLength(data),sha256:hash(data)};
-}
-try{
-  if(command==="list"){
+  node src/admin.mjs verify <memory-id|all>
+  node src/admin.mjs export <memory-id|all>
+  node src/admin.mjs import [archive.json] [merge|replace]
+  node src/admin.mjs reset [memory-id|all]
+  node src/admin.mjs reset all --purge
+
+Export/Import are also available as MCP tools with preview-based safety.
+Reset is local-only. Place external files inside data/imports/ for import.
+Reset preserves export files unless --purge is explicitly confirmed.
+Neither command deletes credentials, code, other applications or project source repositories.`;
+const [command,first,second] = process.argv.slice(2);
+const store = new UnderstandingStore({dataDir:process.env.OU_DATA_DIR});
+
+try {
+  if (command === "list") {
     console.log(JSON.stringify(store.listProjects(),null,2));
-  }else if(command==="verify"){
-    const ids=first==="all"?store.listProjects().map(p=>p.project_id):[first];
-    for(const id of ids)console.log(JSON.stringify(store.verifyProject(id)));
-  }else if(command==="export"){
-    let id=first ?? await ask("Project id (or all): ");
-    if(id==="all"){
-      const items=store.listProjects().map(p=>store.snapshotExport(p.project_id));
-      const envelope={format:"ongoing-understanding/bundle-v1",created_at:new Date().toISOString(),items};
-      const archive={...envelope,checksum:hash(JSON.stringify(envelope))};
-      const result=writeArchive(`all-${new Date().toISOString().replace(/[:.]/g,"-")}.json`,archive);
-      console.log(JSON.stringify({...result,projects:items.length}));
-    }else console.log(JSON.stringify(createArchiveFile(store,id)));
-  }else if(command==="import"){
-    let filename=first ?? await ask("Archive filename (from data/imports or data/exports): ");
-    const mode=second??"merge";
-    if(!["merge","replace"].includes(mode)) throw new Error("Import mode must be merge or replace");
-    const archive=readArchiveFile(store,filename);
-    let items=[];
-    if(archive.format==="ongoing-understanding/bundle-v1"){
-      const {checksum,...payload}=archive;
-      if(checksum!==hash(JSON.stringify(payload)))throw new Error("Invalid bundle checksum");
-      if(!Array.isArray(archive.items)||archive.items.length>1000)throw new Error("Invalid bundle entries");
-      items=archive.items;
-    }else items=[archive];
-    if(mode==="replace"){
-      const names=items.map(v=>v?.project?.project_id).join(", ");
-      const confirmation=await ask(`REPLACE existing project memory for [${names}]? Type REPLACE: `);
-      if(confirmation!=="REPLACE")throw new Error("Import cancelled");
-      for(const item of items){if(item?.project?.project_id && store.projectRow(item.project.project_id))console.log("pre-replace backup: "+JSON.stringify(createArchiveFile(store,item.project.project_id)));}
+  } else if (command === "verify") {
+    const ids = first === "all" ? store.listProjects().map(p=>p.project_id) : [first];
+    for (const id of ids) console.log(JSON.stringify(store.verifyProject(id)));
+  } else if (command === "export") {
+    const id = first ?? await ask("Memory id (or all): ");
+    console.log(JSON.stringify(exportUnderstanding(store,{project_id:id}),null,2));
+  } else if (command === "import") {
+    const filename = first ?? await ask("Archive filename in data/imports or data/exports: ");
+    const mode = second ?? "merge";
+    const preview = importUnderstanding(store,{filename,mode});
+    console.log(JSON.stringify(preview,null,2));
+    const confirm = mode === "replace" && preview.will_replace ? "REPLACE" : "IMPORT";
+    const typed = await ask(`Type ${confirm} to apply this preview: `);
+    if (typed !== confirm) {
+      console.log("Cancelled; no imported records.");
+      process.exitCode=2;
+    } else {
+      console.log(JSON.stringify(importUnderstanding(store,{filename,mode,apply:true,
+        preview_token:preview.preview_token,allow_replace:confirm==="REPLACE"}),null,2));
     }
-    const results=[];
-    for(const archiveItem of items)results.push(store.importSnapshot(archiveItem,{mode}));
-    console.log(JSON.stringify(results,null,2));
-  }else if(command==="reset"){
-    const scope=first??"all";
-    const confirm=scope==="all"?"RESET ALL":`RESET ${scope}`;
-    console.log("This removes the selected understanding and revision history from the active SQLite store.");
-    console.log("Export files are NOT deleted. Other source projects are NOT modified.");
-    const typed=await ask(`Type ${confirm} to confirm: `);
-    if(typed!==confirm){console.log("Cancelled; no changes.");process.exitCode=2;}
-    else console.log(JSON.stringify(scope==="all"?store.resetAll():store.resetProject(scope)));
-  }else{
+  } else if (command === "reset") {
+    const scope = first ?? "all";
+    const purge = second === "--purge";
+    if (second && !purge) throw new Error("Unknown reset option");
+    if (purge && scope !== "all") throw new Error("Purge is only available for the complete data store");
+    const confirm = purge ? "PURGE ALL" : scope === "all" ? "RESET ALL" : `RESET ${scope}`;
+    console.log("This removes selected understanding and revision history from the active SQLite store.");
+    console.log(purge ?
+      "PURGE also deletes JSON files in this installation's data/exports and data/imports folders." :
+      "Export files are preserved. Source projects and credentials are not touched.");
+    const typed = await ask(`Type ${confirm} to confirm: `);
+    if (typed !== confirm) {
+      console.log("Cancelled; no changes.");
+      process.exitCode=2;
+    } else {
+      const result = scope === "all" ? store.resetAll() : store.resetProject(scope);
+      store.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+      store.db.exec("VACUUM");
+      if (purge) {
+        let deleted = 0;
+        for (const folder of ["exports","imports"]) {
+          const dir = path.join(store.dataDir,folder);
+          if (!fs.existsSync(dir)) continue;
+          for (const entry of fs.readdirSync(dir,{withFileTypes:true})) {
+            if (!entry.isFile() || !entry.name.toLowerCase().endsWith(".json")) continue;
+            fs.unlinkSync(path.join(dir,entry.name));
+            deleted++;
+          }
+        }
+        result.purged_archive_files=deleted;
+      }
+      console.log(JSON.stringify(result));
+    }
+  } else {
     console.log(usage);
-    if(command && command!=="help")process.exitCode=2;
+    if (command && command !== "help") process.exitCode=2;
   }
-}catch(error){console.error(`${error.code??"ERROR"}: ${error.message}`);process.exitCode=1;}
-finally{store.close();}
+} catch(error) {
+  console.error(`${error.code ?? "ERROR"}: ${error.message}`);
+  process.exitCode=1;
+} finally { store.close(); }

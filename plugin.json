@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "ongoingunderstanding",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Independent versioned understanding memory MCP for projects, consulting, ideas and meaningful conversations; compatible with ThinkingCNX, ThinkingAR and ThinkingEVO.",
   "repository": "https://github.com/funggier/OngoingUnderstanding",
   "license": "MIT",

@@ -4,25 +4,27 @@
 
 - **Independent**: no dependency on ThinkingCNX, ThinkingAR or ThinkingEVO.
 - **Optional composition**: works with all three when requested.
-- **Seven MCP tools only**: read/list/save/search/compare versions; no shell, filesystem, process, or reset tools exposed to AI.
+- **Nine scoped MCP tools**: read/list/save/search/compare versions, plus AI-invocable Export/Import; no arbitrary shell, filesystem, process, or reset tools exposed to AI.
 - **Persistent history**: SQLite WAL, immutable revisions with SHA-256 chain, optimistic concurrency, semantic no-op deduplication.
 - **Scoped topics**: `kind=project|topic|conversation` and stable `project_id` prevent mixing unrelated subjects.
-- **Human-controlled maintenance**: Reset-Data.bat, Export-Data.bat, Import-Data.bat, Verify-Data.bat.
+- **AI and operator Import/Export**: versioned JSON archives with preview-before-import and safe Merge/Replace. **Human-controlled Reset**: Reset-Data.bat, Verify-Data.bat.
 - **Windows portable**: run with Node 24+; storage relative to the installation or overridden with `OU_DATA_DIR`.
 
-## MCP tools (exactly seven)
+## MCP tools (exactly nine)
 
 | Tool | Purpose |
 | --- | --- |
-| `projects_list` | List current memory records (projects, topics and conversation themes) |
+| `understandings_list` | List current memory records (projects, topics and conversation themes) |
 | `understanding_read` | Read latest snapshot and revision |
 | `understanding_save` | Commit synthesized understanding using expected revision |
 | `revisions_list` | Browse revision metadata |
 | `revision_read` | Retrieve historic snapshots |
 | `revisions_compare` | Review changed fields |
 | `revisions_search` | Search historical understanding |
+| `understanding_export` | Export selected topic or all understanding/history into local `data/exports` |
+| `understanding_import` | Preview and then import JSON archive from local `data/imports` or `data/exports` |
 
-Each record's `kind` distinguishes projects from consulting topics and conversation themes; the tool name `projects_list` is kept for compatibility with the initial source.
+Each record's `kind` distinguishes projects from consulting topics and conversation themes. `project_id` is a stable **memory key** for any of these record types; it is not a filesystem path.
 
 ## Standalone local setup
 
@@ -36,7 +38,7 @@ The MCP server uses stdio and writes only within `data/` by default. The package
 
 ## Existing ChatGPT app
 
-The existing connected OngoingUnderstanding app can be repointed from LConnect to this seven-tool runtime while keeping its tunnel credentials/connection profile separately. The locally deployed product at `T:\Space\Products\MCPTools\OngoingUnderstanding` is distinct from the Git source. See [Deployment guide](docs/DEPLOYMENT_TH.md).
+The existing connected OngoingUnderstanding app can be repointed from LConnect to this nine-tool runtime while keeping its tunnel credentials/connection profile separately. The locally deployed product at `T:\Space\Products\MCPTools\OngoingUnderstanding` is distinct from the Git source. See [Deployment guide](docs/DEPLOYMENT_TH.md).
 
 ## Revision model
 
@@ -48,9 +50,17 @@ The existing connected OngoingUnderstanding app can be repointed from LConnect t
 
 `Compact` means **semantic synthesis**, not text shortening. The MCP cannot see all conversations on its own; the AI must intentionally call it on relevant checkpoints.
 
+## Import and export from AI
+
+When you ask ChatGPT to **export understanding** of one topic or all topics, the agent can call `understanding_export`. Archives are saved as checksum-protected JSON files in the local product's `data/exports` folder; the tool returns the exact filename and location.
+
+To **import**, place an archive under `data/imports` (or reuse a file in `data/exports`) and ask ChatGPT to import it. The agent calls `understanding_import` to preview changes first. A second call with the preview token applies the result. **Merge** is the safe default and rejects divergent revisions. **Replace** requires explicit user authorization and the `allow_replace` flag; pre-replacement backups are written automatically.
+
+Import does not read arbitrary filesystem paths or automatically read files attached to chat; files must be staged in the dedicated plugin folders. The MCP tools do not share memory with an unrelated plugin unless that plugin or the model explicitly uses this one.
+
 ## Local backup and reset
 
-`Export-Data.bat [id|all]`, `Import-Data.bat [archive.json] [merge|replace]`, `Reset-Data.bat [id|all]` (interactive exact-confirmation), `Verify-Data.bat`. Only memory records are reset; exports/credentials/project source remain untouched. Import rejects divergent ancestry unless explicitly replacing after backup.
+`Export-Data.bat [id|all]`, `Import-Data.bat [archive.json] [merge|replace]`, `Reset-Data.bat [id|all]` (interactive exact-confirmation), `Reset-Data.bat all --purge` (separately confirmed full-memory+archive clean), `Verify-Data.bat`. Ordinary reset preserves exports; purge additionally deletes JSON archives in the plugin's own data folders. Neither mode removes credentials, source projects or external files. Import rejects divergent ancestry unless explicitly replacing after backup.
 
 ## Security and scope
 
