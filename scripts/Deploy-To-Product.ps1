@@ -18,7 +18,7 @@ if(Test-Path $PidFile){
   }
 }
 $Commands=@(
-  'Start-Plugin','Stop-Plugin','Restart-Plugin','Status-Plugin','Setup-Plugin',
+  'Start-Plugin','Stop-Plugin','Restart-Plugin','Status-Plugin','Backup-Plugin','Setup-Plugin',
   'Install-Plugin','Refresh-Plugin','Setup-PluginCredential','Status-PluginCredential',
   'Clear-PluginCredential','Clear-PluginSettings','Install-PluginAutostart',
   'Remove-PluginAutostart','Status-PluginAutostart','Update-TunnelClient'

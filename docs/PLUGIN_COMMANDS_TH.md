@@ -12,7 +12,8 @@ OngoingUnderstanding เป็น MCP สำหรับความเข้า
 | --- | --- | --- |
 | `Setup-Plugin.cmd` | ตั้ง Tunnel ID, Organization ID, Health Port และ Runtime API key | ใช้ DPAPI เก็บ API key ใน `local-secrets\`; รันครั้งแรกหรือเมื่อแก้ค่าการเชื่อมต่อ |
 | `Start-Plugin.cmd` | เริ่ม Tunnel และ MCP | ตรวจ dependency/credential สร้าง `mcp-conf.yaml` และยืนยัน PID ที่มีอยู่ด้วย Get-Process/CIM; หากยืนยันตัว Process ไม่ได้จะไม่เปิดซ้ำ |
-| `Stop-Plugin.cmd` | หยุด Tunnel และ MCP Process ลูกทั้งหมดของ Plugin | ตรวจพาธด้วย Get-Process/CIM/Win32 ตรวจ Parent PID + เวลาเริ่ม Process ปิดเฉพาะ Process ที่ยืนยันได้ และตรวจปลดล็อก Data/Logs ก่อนยืนยันว่าหยุดสำเร็จ |
+| `Stop-Plugin.cmd` | หยุด Tunnel และ MCP Process ลูกทั้งหมดของ Plugin | ตรวจตัวตน Parent PID และเวลาเริ่ม Process ก่อนปิด; ตรวจ File Locks ก่อนรายงานสำเร็จ |
+| `Backup-Plugin.cmd` | หยุด Plugin → ตรวจไฟล์ → ZIP ทั้ง Product → ตรวจ ZIP | สร้าง ZIP ที่โฟลเดอร์ `OngoingUnderstanding-Backups` ระดับเดียวกับ Product; ปล่อย Plugin หยุดไว้จนกว่าจะ Start เอง |
 | `Restart-Plugin.cmd` | สั่ง Worker หยุดและเริ่ม Tunnel ใหม่ | จบคำสั่งทันที; เช็ก `logs\restart-*.log` สำหรับ `restart_complete` |
 | `Status-Plugin.cmd` | ตรวจ PID, `/healthz`, `/readyz` และรายการ MCP 9 Tools | ตรวจตัวตน Process ผ่าน Get-Process/CIM และ MCP stdio probe จาก Product จริง; รายงาน `not_observed` ของ Tunnel แยกจาก Local Probe |
 | `Refresh-Plugin.cmd` | ล้าง Runtime state/logs ที่สร้างอัตโนมัติ เมื่อ Tunnel หยุด | `-KeepLogs` เพื่อเก็บ Logs; ไม่ลบหน่วยความจำ/Settings |
@@ -79,7 +80,8 @@ Autostart ใช้ `Start-Plugin.ps1 -NonInteractive`; ไม่มีการ
 - ปิดเฉพาะ Tunnel และ Descendant ที่ตรวจสอบแล้ว **ไม่ใช้ `taskkill /T /F` แบบไม่กรอง** เนื่องจาก Windows มี Parent PID เก่าและอาจมี PID ถูกใช้ซ้ำ
 - หลัง Stop ตรวจไฟล์ใน `data\` และ `logs\` ว่าปลดล็อกแล้วทุกไฟล์ หากยังล็อกอยู่จะ **ไม่รายงานสำเร็จ**
 - ไม่ลบฐานข้อมูลหรือ SQLite WAL/SHM โดยตรง ข้อมูลบันทึกเดิมยังอยู่ การหยุดมีการบังคับปิด Process ลูก จึงควรหลีกเลี่ยงสั่ง Stop ระหว่างการบันทึกข้อมูลสำคัญที่กำลังดำเนินอยู่
-- วิธี ZIP: รัน `Stop-Plugin.cmd` จนเห็น `Data/log files are ready for ZIP` จากนั้นจึง ZIP โฟลเดอร์ Product ทั้งหมด แล้วใช้ `Start-Plugin.cmd` เปิดกลับ
+- วิธีสำรองที่แนะนำ: ใช้ `Backup-Plugin.cmd` เพื่อสั่งหยุด ตรวจ File Lock และสร้าง ZIP ในขั้นตอนเดียว แล้วจึงใช้ `Start-Plugin.cmd` เมื่อจะกลับมาทำงาน
+- หาก ZIP ด้วย 7-Zip เอง: รัน `Stop-Plugin.cmd` ให้ขึ้น `Data/log files are ready for ZIP` แล้วค่อย ZIP **อย่ากด Start ก่อน ZIP เสร็จ**
 - ทดลองจาก Product จริงแล้ว: Stop PID 4600 + ลูกอีก 3 ตัว ตรวจ Data/Logs 43 ไฟล์ไม่มี File Lock และ ZIP Product สำเร็จ 4,044 รายการ รวม SQLite + Logs
 - **ความปลอดภัยในการสำรอง:** ZIP โฟลเดอร์ Product ทั้งหมดมี `local-secrets\` และไฟล์เชื่อมต่อ ห้ามเผยแพร่ ZIP แบบสาธารณะ เมื่อย้ายข้ามเครื่อง/Windows User ต้องตั้ง Credential DPAPI ใหม่
 

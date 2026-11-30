@@ -29,7 +29,7 @@ function Assert-PluginBackupFilesReady {
         foreach ($file in $Files) {
             $stream = $null
             try {
-                $stream = [IO.File]::Open($file.FullName,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+                $stream = [IO.File]::Open($file.FullName,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::None)
             } catch {
                 $Locked += $file.FullName
             } finally {

@@ -5,7 +5,7 @@ import path from "node:path";
 
 const root=path.resolve(import.meta.dirname,"..");
 const commands=[
-  "Start-Plugin","Stop-Plugin","Restart-Plugin","Status-Plugin",
+  "Start-Plugin","Stop-Plugin","Restart-Plugin","Status-Plugin","Backup-Plugin",
   "Setup-Plugin","Install-Plugin","Refresh-Plugin",
   "Setup-PluginCredential","Status-PluginCredential","Clear-PluginCredential",
   "Clear-PluginSettings","Install-PluginAutostart","Status-PluginAutostart",
@@ -49,9 +49,17 @@ test("tunnel configuration, restart worker and autostart all invoke generic plug
   assert.ok(stop.includes("Stop-Process -Id $ChildId"),"must terminate only validated child process IDs");
   assert.ok(!stop.includes("& $Taskkill /PID $Id /T /F"),"generic taskkill tree kill is unsafe when parent PIDs are stale");
   assert.ok(stop.includes("Assert-PluginBackupFilesReady"),"must verify locks are released for backup");
-  assert.ok(stop.includes("[IO.FileShare]::Read"),"must check for conflicting write handles");
+  assert.ok(stop.includes("[IO.FileShare]::None"),"must check exclusively for file handles");
   assert.ok(!stop.includes("Remove-Item -LiteralPath $State -Force -ErrorAction SilentlyContinue"),"must not claim success after incomplete shutdown");
   assert.ok(!worker.includes("-Wait -PassThru"),"must not wait on persistent process tree");
+});
+test("backup command stores ZIP outside Product and refuses an incomplete stop",()=>{
+  const script=fs.readFileSync(path.join(root,"Backup-Plugin.ps1"),"utf8");
+  assert.ok(script.includes("'Stop-Plugin.ps1'"));
+  assert.ok(script.includes("'OngoingUnderstanding-Backups'"));
+  assert.ok(script.includes("[IO.FileShare]::None"));
+  assert.ok(script.includes("CreateFromDirectory"));
+  assert.ok(script.includes("Plugin is STOPPED"));
 });
 test("repository has a deployer and a local MCP catalog probe",()=>{
   for(const filename of ["scripts/Deploy-To-Product.ps1","scripts/Probe-PluginMcp.mjs","plugin-mcp.mjs","docs/PLUGIN_COMMANDS_TH.md"]){
