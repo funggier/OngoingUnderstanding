@@ -12,7 +12,7 @@ OngoingUnderstanding เป็น MCP สำหรับความเข้า
 | --- | --- | --- |
 | `Setup-Plugin.cmd` | ตั้ง Tunnel ID, Organization ID, Health Port และ Runtime API key | ใช้ DPAPI เก็บ API key ใน `local-secrets\`; รันครั้งแรกหรือเมื่อแก้ค่าการเชื่อมต่อ |
 | `Start-Plugin.cmd` | เริ่ม Tunnel และ MCP | ตรวจ dependency/credential สร้าง `mcp-conf.yaml` และยืนยัน PID ที่มีอยู่ด้วย Get-Process/CIM; หากยืนยันตัว Process ไม่ได้จะไม่เปิดซ้ำ |
-| `Stop-Plugin.cmd` | หยุดเฉพาะ Tunnel ที่เป็นของ Product นี้ | ตรวจ PID และ executable ด้วย Get-Process/CIM ก่อนปิด หากพาธอ่านไม่ได้จะหยุดอย่างปลอดภัยแทนการเสี่ยงปิด Process อื่น |
+| `Stop-Plugin.cmd` | หยุด Tunnel และ MCP Process ลูกทั้งหมดของ Plugin | ตรวจพาธด้วย Get-Process/CIM/Win32 ตรวจ Parent PID + เวลาเริ่ม Process ปิดเฉพาะ Process ที่ยืนยันได้ และตรวจปลดล็อก Data/Logs ก่อนยืนยันว่าหยุดสำเร็จ |
 | `Restart-Plugin.cmd` | สั่ง Worker หยุดและเริ่ม Tunnel ใหม่ | จบคำสั่งทันที; เช็ก `logs\restart-*.log` สำหรับ `restart_complete` |
 | `Status-Plugin.cmd` | ตรวจ PID, `/healthz`, `/readyz` และรายการ MCP 9 Tools | ตรวจตัวตน Process ผ่าน Get-Process/CIM และ MCP stdio probe จาก Product จริง; รายงาน `not_observed` ของ Tunnel แยกจาก Local Probe |
 | `Refresh-Plugin.cmd` | ล้าง Runtime state/logs ที่สร้างอัตโนมัติ เมื่อ Tunnel หยุด | `-KeepLogs` เพื่อเก็บ Logs; ไม่ลบหน่วยความจำ/Settings |
@@ -71,6 +71,17 @@ Autostart ใช้ `Start-Plugin.ps1 -NonInteractive`; ไม่มีการ
 - `Status-Plugin.cmd` ตรวจพอร์ตจริงจาก Listener ที่เป็นของ PID และแสดงคำเตือนเมื่อ Settings กับ Runtime Port ไม่ตรงกัน โดยไม่เปลี่ยน Settings เอง
 - Product จริงผ่าน: Stop PID 9572 → Start PID 7436 (18051) → Restart PID 7436 เป็น 10872, มี `restart_complete`, Worker สิ้นสุด, `healthz`/`readyz` ผ่าน และ MCP 9 Tools ครบ
 - Unit/integration tests 18/18 ผ่าน และตรวจ PowerShell Syntax ของไฟล์ที่ปรับปรุงครบ
+
+## การแก้ไข ZIP ไม่ได้หลัง Stop
+
+- สาเหตุ: การปิดเฉพาะ `tunnel-client.exe` อาจทิ้ง Process ลูก เช่น `node.exe plugin-mcp.mjs` และ `codex.exe app-server` ทำให้ SQLite `.sqlite-wal`, `.sqlite-shm` หรือ Log ยังถูกล็อก
+- `Stop-Plugin.cmd` จึงยืนยันตัวตน Tunnel ก่อน แล้วตรวจรายชื่อ Process ลูกพร้อม **เวลาเริ่มทำงาน** ของแต่ละตัว เพื่อป้องกันการใช้ Parent PID เก่ามาเชื่อมโยงกับ Process ระบบคนละชุด
+- ปิดเฉพาะ Tunnel และ Descendant ที่ตรวจสอบแล้ว **ไม่ใช้ `taskkill /T /F` แบบไม่กรอง** เนื่องจาก Windows มี Parent PID เก่าและอาจมี PID ถูกใช้ซ้ำ
+- หลัง Stop ตรวจไฟล์ใน `data\` และ `logs\` ว่าปลดล็อกแล้วทุกไฟล์ หากยังล็อกอยู่จะ **ไม่รายงานสำเร็จ**
+- ไม่ลบฐานข้อมูลหรือ SQLite WAL/SHM โดยตรง ข้อมูลบันทึกเดิมยังอยู่ การหยุดมีการบังคับปิด Process ลูก จึงควรหลีกเลี่ยงสั่ง Stop ระหว่างการบันทึกข้อมูลสำคัญที่กำลังดำเนินอยู่
+- วิธี ZIP: รัน `Stop-Plugin.cmd` จนเห็น `Data/log files are ready for ZIP` จากนั้นจึง ZIP โฟลเดอร์ Product ทั้งหมด แล้วใช้ `Start-Plugin.cmd` เปิดกลับ
+- ทดลองจาก Product จริงแล้ว: Stop PID 4600 + ลูกอีก 3 ตัว ตรวจ Data/Logs 43 ไฟล์ไม่มี File Lock และ ZIP Product สำเร็จ 4,044 รายการ รวม SQLite + Logs
+- **ความปลอดภัยในการสำรอง:** ZIP โฟลเดอร์ Product ทั้งหมดมี `local-secrets\` และไฟล์เชื่อมต่อ ห้ามเผยแพร่ ZIP แบบสาธารณะ เมื่อย้ายข้ามเครื่อง/Windows User ต้องตั้ง Credential DPAPI ใหม่
 
 ## การตรวจสอบจริงและสถานะ
 
