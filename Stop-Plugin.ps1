@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param()
+param([switch]$Elevated)
 
 $ErrorActionPreference = 'Stop'
 $Root = $PSScriptRoot
@@ -7,6 +7,9 @@ $Runtime = Join-Path $Root 'runtime'
 $State = Join-Path $Runtime 'launcher.pid'
 $Expected = Join-Path $Root 'tunnel-client.exe'
 $ProcessHelper = Join-Path $Root 'scripts\PluginProcessIdentity.ps1'
+$ElevationHelper = Join-Path $Root 'scripts\PluginElevation.ps1'
+if (-not (Test-Path -LiteralPath $ElevationHelper -PathType Leaf)) { throw "Missing Plugin elevation helper: $ElevationHelper" }
+. $ElevationHelper
 if (-not (Test-Path -LiteralPath $ProcessHelper -PathType Leaf)) {
     throw "Missing Plugin process identity helper: $ProcessHelper"
 }
@@ -59,7 +62,13 @@ if (-not [int]::TryParse($RawId,[ref]$Id) -or $Id -le 0) {
 }
 $Identity = Get-PluginTunnelProcessIdentity -ProcessId $Id -ExpectedPath $Expected
 if ($Identity.State -eq 'unverified') {
-    throw "Refusing to stop PID ${Id}: Windows cannot verify executable identity using Get-Process, CIM or QueryFullProcessImageName. Try the same Windows user/elevated session as the tunnel."
+    if (-not $Elevated -and -not (Test-PluginIsElevated)) {
+        Invoke-PluginElevatedOperatorScript -ScriptName 'Stop-Plugin.ps1' -Root $Root
+        if (Test-Path -LiteralPath $State) { throw 'Elevated Stop returned but the launcher PID file remains.' }
+        Assert-PluginBackupFilesReady
+        return
+    }
+    throw "Refusing to stop PID ${Id}: Windows cannot verify executable identity, including from an elevated context."
 }
 if ($Identity.State -eq 'foreign') {
     throw "Refusing to stop PID $Id because it does not belong to this Plugin."
@@ -76,6 +85,20 @@ if ($Identity.State -eq 'owned') {
     }
     $RootCreated = [DateTime]$RootProcess[0].CreationDate
     $Descendants = @(Get-PluginVerifiedDescendants -RootProcessId $Id -ProcessSnapshot $AllProcesses)
+    # Preflight termination rights for the entire verified process set. Avoid
+    # stopping only the parent, then discovering a child requires elevation.
+    $CannotTerminate = @(@($Id) + @($Descendants | ForEach-Object { [int]$_.ProcessId }) |
+        Where-Object { -not (Test-PluginCanTerminateProcess -ProcessId ([int]$_)) })
+    if ($CannotTerminate.Count -gt 0) {
+        if (-not $Elevated -and -not (Test-PluginIsElevated)) {
+            Write-Host ('Administrator permission required for verified Plugin PID(s): '+($CannotTerminate -join ','))
+            Invoke-PluginElevatedOperatorScript -ScriptName 'Stop-Plugin.ps1' -Root $Root
+            if (Test-Path -LiteralPath $State) { throw 'Elevated Stop returned but the launcher PID file remains.' }
+            Assert-PluginBackupFilesReady
+            return
+        }
+        throw ('Access denied: unable to terminate verified Plugin PID(s) '+($CannotTerminate -join ',')+'. Run as the owner Administrator or inspect process security; no unsafe fallback will be attempted.')
+    }
     Write-Host "Stopping verified Plugin tunnel PID $Id and $($Descendants.Count) verified descendant(s)."
 
     # Do not use taskkill /T: its generic parent-PID traversal may include

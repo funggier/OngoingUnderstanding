@@ -12,9 +12,9 @@ OngoingUnderstanding เป็น MCP สำหรับความเข้า
 | --- | --- | --- |
 | `Setup-Plugin.cmd` | ตั้ง Tunnel ID, Organization ID, Health Port และ Runtime API key | ใช้ DPAPI เก็บ API key ใน `local-secrets\`; รันครั้งแรกหรือเมื่อแก้ค่าการเชื่อมต่อ |
 | `Start-Plugin.cmd` | เริ่ม Tunnel และ MCP | ตรวจ dependency/credential สร้าง `mcp-conf.yaml` และยืนยัน PID ที่มีอยู่ด้วย Get-Process/CIM; หากยืนยันตัว Process ไม่ได้จะไม่เปิดซ้ำ |
-| `Stop-Plugin.cmd` | หยุด Tunnel และ MCP Process ลูกทั้งหมดของ Plugin | ตรวจตัวตน Parent PID และเวลาเริ่ม Process ก่อนปิด; ตรวจ File Locks ก่อนรายงานสำเร็จ |
+| `Stop-Plugin.cmd` | หยุด Tunnel และ MCP Process ลูกทั้งหมดของ Plugin | ตรวจตัวตน PID/เวลาเริ่มและสิทธิ์หยุด Process ทุกตัวก่อนทำงาน; หากสิทธิ์ไม่พอจะขออนุมัติ UAC สำหรับ Stop อีกครั้ง ไม่หยุด Process อื่น |
 | `Backup-Plugin.cmd` | หยุด Plugin → ตรวจไฟล์ → ZIP ทั้ง Product → ตรวจ ZIP | สร้าง ZIP ที่โฟลเดอร์ `OngoingUnderstanding-Backups` ระดับเดียวกับ Product; ปล่อย Plugin หยุดไว้จนกว่าจะ Start เอง |
-| `Restart-Plugin.cmd` | สั่ง Worker หยุดและเริ่ม Tunnel ใหม่ | จบคำสั่งทันที; เช็ก `logs\restart-*.log` สำหรับ `restart_complete` |
+| `Restart-Plugin.cmd` | สั่ง Worker หยุดและเริ่ม Tunnel ใหม่ | ตรวจสิทธิ์หยุด Tunnel ทั้งชุดก่อนสั่ง Worker; ขออนุมัติผ่าน UAC เมื่อจำเป็น จากนั้นตรวจ `logs\restart-*.log` สำหรับ `restart_complete` |
 | `Status-Plugin.cmd` | ตรวจ PID, `/healthz`, `/readyz` และรายการ MCP 9 Tools | ตรวจตัวตน Process ผ่าน Get-Process/CIM และ MCP stdio probe จาก Product จริง; รายงาน `not_observed` ของ Tunnel แยกจาก Local Probe |
 | `Refresh-Plugin.cmd` | ล้าง Runtime state/logs ที่สร้างอัตโนมัติ เมื่อ Tunnel หยุด | `-KeepLogs` เพื่อเก็บ Logs; ไม่ลบหน่วยความจำ/Settings |
 | `Install-Plugin.cmd` | ติดตั้ง/ตรวจ Node dependencies และ tunnel-client | `-SkipTunnelClientDownload` ใช้ binary ที่ติดตั้งแล้ว |
@@ -72,6 +72,17 @@ Autostart ใช้ `Start-Plugin.ps1 -NonInteractive`; ไม่มีการ
 - `Status-Plugin.cmd` ตรวจพอร์ตจริงจาก Listener ที่เป็นของ PID และแสดงคำเตือนเมื่อ Settings กับ Runtime Port ไม่ตรงกัน โดยไม่เปลี่ยน Settings เอง
 - Product จริงผ่าน: Stop PID 9572 → Start PID 7436 (18051) → Restart PID 7436 เป็น 10872, มี `restart_complete`, Worker สิ้นสุด, `healthz`/`readyz` ผ่าน และ MCP 9 Tools ครบ
 - Unit/integration tests 18/18 ผ่าน และตรวจ PowerShell Syntax ของไฟล์ที่ปรับปรุงครบ
+
+## กรณี Windows แสดง Access is denied ขณะ Stop/Restart
+
+แม้เป็นบัญชี Windows เดียวกัน แต่ Tunnel อาจถูกเริ่มด้วยสิทธิ์ Administrator ในขณะที่หน้าต่าง `.cmd` เปิดด้วยสิทธิ์ปกติ ทำให้ `Stop-Process` แจ้ง `Access is denied`
+
+- `Stop-Plugin.cmd` ตรวจสิทธิ์การหยุด **ทุก PID ที่ยืนยันว่าเป็นของ Plugin** ก่อนปิดตัวแรก ไม่ปล่อยให้หยุดเพียงบางตัว
+- ถ้าสิทธิ์ไม่เพียงพอ จะเปิดหน้าต่างขออนุญาต **Windows UAC** ด้วย `Run as administrator` และเรียก Stop อีกครั้ง (เฉพาะเมื่อผู้ใช้ยอมรับ) จากนั้นตรวจว่า PID และ File Lock หมดจริง
+- `Restart-Plugin.cmd` ตรวจสิทธิ์ก่อนเปิด Worker และขอ UAC ด้วยเมื่อจำเป็น การปฏิเสธ UAC จะทำให้คำสั่งล้มเหลวโดยไม่ถือว่าหยุดสำเร็จ
+- `Backup-Plugin.cmd` ใช้ Stop เดียวกัน จึงขอ UAC ผ่านขั้นตอน Stop เมื่อจำเป็น และไม่สร้าง ZIP หาก Stop ไม่ผ่าน
+- หาก Windows ยังปฏิเสธสิทธิ์แม้อยู่ใน Administrator Session ระบบจะแจ้งข้อผิดพลาดและไม่ใช้วิธีปิด Process ระบบแบบไม่ตรวจสอบ
+- การใช้ UAC กับบัญชี Administrator คนละบัญชีอาจทำให้การเปิด Plugin กลับด้วย DPAPI Credential ของบัญชีเดิมไม่สำเร็จ กรณีนี้ต้องกลับมาใช้บัญชีเจ้าของการเชื่อมต่อหรือกำหนด Credential อีกครั้ง
 
 ## การแก้ไข ZIP ไม่ได้หลัง Stop
 
