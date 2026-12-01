@@ -60,11 +60,15 @@ Autostart ใช้ `Start-Plugin.ps1 -NonInteractive`; ไม่มีการ
 
 `Reset-Data.bat`, `Export-Data.bat`, `Import-Data.bat`, `Verify-Data.bat` ทำงานกับ SQLite memory ของ Plugin; ไม่ลบ Source/Repository จริง. AI ยังเรียก `understanding_export` และ `understanding_import` ผ่าน MCP ได้ (Import ต้อง Preview ก่อนเสมอ)
 
-- `Reset-Data.bat` — ล้างเฉพาะความจำโดยมีการยืนยัน; Export files ยังอยู่
-- `Reset-Data.bat all --purge` — ล้างความจำและ JSON archives ในพื้นที่ Plugin (ต้องยืนยัน `PURGE ALL`)
+- `Reset-Data.bat` หรือ `Reset-Data.bat <memory-id>` — **สั่งได้ทั้งขณะ Plugin/MCP ทำงานอยู่และหลัง Stop** แสดงขอบเขตและรายละเอียดก่อนลบ จากนั้นตอบแค่ `Y` หรือ `y` เพื่อยืนยัน; ตอบอย่างอื่นจะยกเลิกโดยไม่แตะฐานข้อมูล; Export files ยังอยู่
+- `Reset-Data.bat all --purge` — สั่งได้ระหว่างทำงานหรือหลัง Stop เช่นกัน ล้างความจำทั้งหมดและ JSON archives ในพื้นที่ Plugin โดยต้องสั่ง `--purge` อย่างชัดเจน และยืนยันด้วย `Y` หรือ `y`
 - `Export-Data.bat all` — ส่งออกทุกหัวข้อเป็นไฟล์ JSON Archive พร้อม Checksum (ไม่ใช่ไฟล์ ZIP)
 - `Import-Data.bat backup.json merge` — นำเข้าโดย Preview และตรวจความสัมพันธ์ Revision
 - `Verify-Data.bat` — ตรวจความถูกต้องของประวัติ Revision
+
+Reset ใช้ **SQLite Transaction** สำหรับลบโครงการและประวัติ Revision ในครั้งเดียว ไม่สั่งปิด Tunnel/MCP ไม่บังคับตัด WAL หรือ VACUUM ระหว่างที่ยังมีการเชื่อมต่อ ระบบ MCP ที่เปิดอยู่จะอ่านข้อมูลใหม่ได้ทันที และสามารถบันทึกความเข้าใจชุดใหม่หลัง Reset ได้ หากมีงาน AI บันทึกต่อภายหลังอาจมีข้อมูลใหม่ปรากฏอีกครั้งตามปกติ
+
+โหมด `--purge` ลบเฉพาะไฟล์ JSON ปกติใน `data/exports` และ `data/imports` เท่านั้น ตรวจและปฏิเสธโฟลเดอร์ที่เป็นลิงก์ก่อน Reset เพื่อไม่ให้ลบไฟล์ภายนอก ไม่แตะ Credential, Source, หรือโฟลเดอร์โปรเจกต์อื่น
 
 ## การแก้ไขการตรวจ Process และ Restart (2026-12-01)
 

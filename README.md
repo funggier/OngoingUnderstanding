@@ -74,7 +74,7 @@ Import does not read arbitrary filesystem paths or automatically read files atta
 
 ## Local backup and reset
 
-`Export-Data.bat [id|all]`, `Import-Data.bat [archive.json] [merge|replace]`, `Reset-Data.bat [id|all]` (interactive exact-confirmation), `Reset-Data.bat all --purge` (separately confirmed full-memory+archive clean), `Verify-Data.bat`. Ordinary reset preserves exports; purge additionally deletes JSON archives in the plugin's own data folders. Neither mode removes credentials, source projects or external files. Import rejects divergent ancestry unless explicitly replacing after backup.
+`Export-Data.bat [id|all]`, `Import-Data.bat [archive.json] [merge|replace]`, `Reset-Data.bat [id|all]` (confirm with `Y` or `y`), `Reset-Data.bat all --purge` (explicit full-memory+archive clean, also confirm with `Y` or `y`), `Verify-Data.bat`. **Reset can be run while the Plugin/MCP is running OR after it has stopped**—the selected records are removed in one SQLite transaction, with no forced checkpoint/VACUUM or process termination. MCP can continue serving and saving new understanding after reset. Cancellation and invalid arguments do not even open/create the database. Ordinary reset preserves exports; purge additionally deletes only regular JSON archives in the plugin's own data folders, rejecting linked archive directories. Neither mode removes credentials, source projects or external files. Import rejects divergent ancestry unless explicitly replacing after backup.
 
 ## Security and scope
 
