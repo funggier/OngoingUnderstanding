@@ -1,6 +1,6 @@
 {
   "name": "ongoingunderstanding-mcp",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": false,
   "description": "Minimal MCP for AI-authored versioned project understanding, with local SQLite memory",
   "type": "module",

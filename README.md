@@ -80,4 +80,4 @@ Import does not read arbitrary filesystem paths or automatically read files atta
 
 Data is stored locally unencrypted under the Windows user account; maintain OS filesystem permissions and do not store secrets. Project or topic IDs are constrained, arbitrary filesystem paths are not allowed, snapshots are bounded. Never publish `data/`, `local-secrets/` or tunnel credentials.
 
-[Architecture notes](docs/DESIGN_TH.md) · [Standalone Skill](skills/ongoingunderstanding/SKILL.md) · [Tests](tests/store.test.mjs) · [License](LICENSE).
+[คู่มือการใช้งานภาษาไทย](docs/USER_GUIDE_TH.md) · [Release Notes v0.3.0](docs/RELEASE_NOTES_v0.3.0_TH.md) · [Architecture notes](docs/DESIGN_TH.md) · [Standalone Skill](skills/ongoingunderstanding/SKILL.md) · [Tests](tests/store.test.mjs) · [License](LICENSE).
