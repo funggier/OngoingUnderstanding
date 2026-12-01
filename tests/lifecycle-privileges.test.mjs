@@ -11,7 +11,7 @@ test("operator lifecycle preflights termination access and supports consent-base
   const elevation=fs.readFileSync(path.join(root,"scripts/PluginElevation.ps1"),"utf8");
   const deploy=fs.readFileSync(path.join(root,"scripts/Deploy-To-Product.ps1"),"utf8");
   assert.ok(stop.includes("Get-PluginVerifiedDescendants"));
-  assert.ok(stop.indexOf("Test-PluginCanTerminateProcess")<stop.indexOf("Stop-Process -Id $Id"),"preflight must precede any forced termination");
+  assert.ok(stop.indexOf("Test-PluginCanTerminateProcess")<stop.indexOf("Invoke-PluginTerminateVerifiedProcess -ProcessId $Id"),"preflight must precede any verified termination");
   assert.ok(stop.includes("Invoke-PluginElevatedOperatorScript -ScriptName 'Stop-Plugin.ps1'"));
   assert.ok(stop.includes("Test-PluginIsElevated"));
   assert.ok(restart.includes("Invoke-PluginElevatedOperatorScript -ScriptName 'Restart-Plugin.ps1'"));

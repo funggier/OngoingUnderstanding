@@ -6,6 +6,8 @@ Source Repository: `T:\Space\Projects\ProjectsPlugin\OngoingUnderstanding`
 
 OngoingUnderstanding เป็น MCP สำหรับความเข้าใจที่พัฒนาอย่างต่อเนื่อง โดยมี MCP tools **9 ตัว** เท่านั้น ไม่เปิด Shell หรือสิทธิ์จัดการไฟล์ทั่วไปแก่ AI. Runtime ใช้ Node.js 24+ และ tunnel-client.exe (เมื่อเชื่อม ChatGPT Cloud).
 
+หนึ่งโฟลเดอร์เปิดได้เพียงหนึ่ง Tunnel เท่านั้น แต่สามารถเปิดจากคนละโฟลเดอร์พร้อมกันได้เมื่อใช้พอร์ต Health และ Tunnel ID ไม่ซ้ำกัน โดยมี `bin\node\node.exe` สำหรับ Portable Node 24+ ใน Product ดูรายละเอียด [PORTABLE_TH.md](PORTABLE_TH.md)
+
 ## การเริ่มต้นและการควบคุม
 
 | คำสั่ง | หน้าที่ | หมายเหตุ |
@@ -72,6 +74,16 @@ Autostart ใช้ `Start-Plugin.ps1 -NonInteractive`; ไม่มีการ
 - `Status-Plugin.cmd` ตรวจพอร์ตจริงจาก Listener ที่เป็นของ PID และแสดงคำเตือนเมื่อ Settings กับ Runtime Port ไม่ตรงกัน โดยไม่เปลี่ยน Settings เอง
 - Product จริงผ่าน: Stop PID 9572 → Start PID 7436 (18051) → Restart PID 7436 เป็น 10872, มี `restart_complete`, Worker สิ้นสุด, `healthz`/`readyz` ผ่าน และ MCP 9 Tools ครบ
 - Unit/integration tests 18/18 ผ่าน และตรวจ PowerShell Syntax ของไฟล์ที่ปรับปรุงครบ
+
+## การแก้ Stop-Process: Access is denied (2026-12-01)
+
+บางกรณี Windows อนุญาต `PROCESS_TERMINATE` แต่คำสั่ง PowerShell `Stop-Process` ยังแจ้ง Access is denied เพราะสิทธิ์ที่ขอในขั้นตอนเปิด Process แตกต่างจากที่ตรวจล่วงหน้า
+
+- `Stop-Plugin.ps1` ใช้ `Invoke-PluginTerminateVerifiedProcess` ซึ่งเรียก Windows `OpenProcess(PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION)` และ `TerminateProcess` โดยตรง แทน `Stop-Process`
+- ตรวจชื่อไฟล์ Executable และเวลาเริ่มทำงาน **บน Process Handle เดียวกับที่จะหยุด** เพื่อป้องกันปิด PID ที่ถูกนำไปใช้ซ้ำ
+- ตรวจสิทธิ์ด้วย Access Mask เดียวกับการหยุดจริง ก่อนลงมือกับ Process Tree และยังขอ UAC เมื่อสิทธิ์ไม่เพียงพอ
+- หาก Windows ยังปฏิเสธ หรือพบพาธ/เวลาไม่ตรง จะหยุดขั้นตอนและไม่รายงานว่าไฟล์ ZIP พร้อม โดยไม่ใช้การ Kill ที่ไม่มีการตรวจสอบ
+- ตรวจด้วย Process ทดสอบจริง (พาธผิด/เวลาเริ่มผิดต้องไม่หยุด Process, ข้อมูลถูกต้องจึงหยุดได้) พร้อม Automated Tests
 
 ## กรณี Windows แสดง Access is denied ขณะ Stop/Restart
 

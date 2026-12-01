@@ -85,6 +85,21 @@ if ($Identity.State -eq 'owned') {
     }
     $RootCreated = [DateTime]$RootProcess[0].CreationDate
     $Descendants = @(Get-PluginVerifiedDescendants -RootProcessId $Id -ProcessSnapshot $AllProcesses)
+    # Capture every child's verified image BEFORE the tunnel parent is stopped.
+    # Windows clears ExePath on a process exiting after its parent terminates.
+    # A missing image on a still-running child is a preflight blocker, not a
+    # reason to leave a partially stopped process tree.
+    foreach ($Child in $Descendants) {
+        $ChildId = [int]$Child.ProcessId
+        $SnapshotChild = @($AllProcesses | Where-Object { [int]$_.ProcessId -eq $ChildId } | Select-Object -First 1)
+        if ($SnapshotChild.Count -ne 1) { throw "Missing Plugin descendant in process snapshot: PID $ChildId" }
+        $Image = Get-PluginCanonicalProcessPath -ImagePath ([string]$SnapshotChild[0].ExecutablePath)
+        if (-not $Image) { $Image = Get-PluginProcessImageFromWin32 -ProcessId $ChildId }
+        if (-not $Image -and (Get-Process -Id $ChildId -ErrorAction SilentlyContinue)) {
+            throw "Cannot verify executable path of live Plugin descendant PID $ChildId; refusing partial shutdown."
+        }
+        $Child | Add-Member -NotePropertyName VerifiedImage -NotePropertyValue $Image -Force
+    }
     # Preflight termination rights for the entire verified process set. Avoid
     # stopping only the parent, then discovering a child requires elevation.
     $CannotTerminate = @(@($Id) + @($Descendants | ForEach-Object { [int]$_.ProcessId }) |
@@ -111,11 +126,9 @@ if ($Identity.State -eq 'owned') {
     if (-not $CurrentRoot -or [DateTime]$CurrentRoot.CreationDate -ne $RootCreated) {
         throw "Tunnel PID $Id changed lifetime while stopping. Retry after inspecting the launcher PID file."
     }
-    try {
-        Stop-Process -Id $Id -Force -ErrorAction Stop
-    } catch {
-        if (Get-Process -Id $Id -ErrorAction SilentlyContinue) { throw }
-    }
+    # Stop-Process can demand more Windows process rights than PROCESS_TERMINATE.
+    # Terminate the already validated image/lifetime via a single native handle.
+    Invoke-PluginTerminateVerifiedProcess -ProcessId $Id -ExpectedPath $Expected -ExpectedCreationTime $RootCreated
 
     # Terminate precisely the observed children, deepest first. Recheck the
     # original creation time, parent and executable name to exclude reused PIDs.
@@ -129,11 +142,12 @@ if ($Identity.State -eq 'owned') {
             Write-Warning "PID $ChildId no longer matches the verified Plugin descendant. Will not stop it."
             continue
         }
-        try {
-            Stop-Process -Id $ChildId -Force -ErrorAction Stop
-        } catch {
-            if (Get-Process -Id $ChildId -ErrorAction SilentlyContinue) { throw }
+        if (-not $Child.VerifiedImage) {
+            # An unresolvable child has already exited since the initial snapshot.
+            # A still-running child without a verified image must not be killed.
+            throw "Missing preflight-verified image for Plugin descendant PID $ChildId."
         }
+        Invoke-PluginTerminateVerifiedProcess -ProcessId $ChildId -ExpectedPath $Child.VerifiedImage -ExpectedCreationTime ([DateTime]$Child.Started)
     }
 
     $Tracked = @([pscustomobject]@{

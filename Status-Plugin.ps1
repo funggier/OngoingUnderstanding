@@ -7,8 +7,12 @@ $LauncherFile = Join-Path $Root 'runtime\launcher.pid'
 $HealthFile = Join-Path $Root 'runtime\health-url.txt'
 $ConnectionHelper = Join-Path $Root 'scripts\ConnectionSettings.ps1'
 $ProcessHelper = Join-Path $Root 'scripts\PluginProcessIdentity.ps1'
+$NodeHelper = Join-Path $Root 'scripts\PluginNode.ps1'
 if (-not (Test-Path -LiteralPath $ProcessHelper -PathType Leaf)) { throw "Missing Plugin process identity helper: $ProcessHelper" }
 . $ProcessHelper
+. $NodeHelper
+$NodeRuntime = Resolve-PluginNode -Root $Root
+$env:PATH = $NodeRuntime.Dir + [IO.Path]::PathSeparator + $env:PATH
 $StatusCode = 0
 
 Write-Host 'OngoingUnderstanding Plugin - Status'
@@ -87,7 +91,7 @@ if (-not $SkipMcpProbe) {
   $Probe = Join-Path $Root 'scripts\Probe-PluginMcp.mjs'
   if (-not (Test-Path $Probe)) { Write-Warning 'Missing MCP probe script'; $StatusCode = [Math]::Max($StatusCode,4) }
   else {
-    & node $Probe
+    & $NodeRuntime.Exe $Probe
     if ($LASTEXITCODE -ne 0) { Write-Warning ("MCP probe failed ("+$LASTEXITCODE+")"); $StatusCode = [Math]::Max($StatusCode,4) }
   }
 }

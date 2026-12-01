@@ -12,13 +12,25 @@ $Client = Join-Path $Root 'tunnel-client.exe'
 $Runtime = Join-Path $Root 'runtime'
 $LogDir = Join-Path $Root 'logs'
 $State = Join-Path $Runtime 'launcher.pid'
+# Exclusive per-folder startup guard, including across Windows sessions.
+# A second copy from the same folder must never race past launcher.pid.
+New-Item -ItemType Directory -Force -Path $Runtime | Out-Null
+$StartGuardFile = Join-Path $Runtime 'start.lock'
+try {
+    $StartGuard = [IO.File]::Open($StartGuardFile,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+} catch {
+    throw 'PLUGIN_START_IN_PROGRESS: Another Start-Plugin operation is already running in this folder.'
+}
+try {
 $Maintenance = Join-Path $Root 'scripts\TunnelClientMaintenance.ps1'
 $CredentialHelper = Join-Path $Root 'scripts\SecureCredential.ps1'
 $ConnectionHelper = Join-Path $Root 'scripts\ConnectionSettings.ps1'
 $SetupScript = Join-Path $Root 'Setup-Plugin.ps1'
 $ProcessHelper = Join-Path $Root 'scripts\PluginProcessIdentity.ps1'
+$FolderGuardHelper = Join-Path $Root 'scripts\PluginFolderGuard.ps1'
+$NodeHelper = Join-Path $Root 'scripts\PluginNode.ps1'
 
-foreach ($Required in @($Maintenance, $CredentialHelper, $ConnectionHelper, $SetupScript, $ProcessHelper)) {
+foreach ($Required in @($Maintenance, $CredentialHelper, $ConnectionHelper, $SetupScript, $ProcessHelper, $FolderGuardHelper, $NodeHelper)) {
     if (-not (Test-Path -LiteralPath $Required -PathType Leaf)) {
         throw "Missing Plugin helper: $Required"
     }
@@ -27,17 +39,23 @@ foreach ($Required in @($Maintenance, $CredentialHelper, $ConnectionHelper, $Set
 . $CredentialHelper
 . $ConnectionHelper
 . $ProcessHelper
+. $FolderGuardHelper
+. $NodeHelper
+$NodeRuntime = Resolve-PluginNode -Root $Root
+$env:PATH = $NodeRuntime.Dir + [IO.Path]::PathSeparator + $env:PATH
 
 if (-not (Test-Path -LiteralPath $Client)) { throw "Missing tunnel client: $Client. Run Install-Plugin.cmd first." }
 if (-not (Test-Path -LiteralPath (Join-Path $Root 'plugin-mcp.mjs') -PathType Leaf)) { throw 'Missing plugin-mcp.mjs. Run Install-Plugin.cmd or deploy the complete package.' }
-if (-not (Get-Command node -ErrorAction SilentlyContinue)) { throw 'node was not found. Install Node.js 24+.' }
-if (-not (Get-Command npm -ErrorAction SilentlyContinue)) { throw 'npm was not found. Install Node.js LTS.' }
+# A ready portable folder already contains node_modules and does not require npm.
 
 $TunnelClientInfo = Assert-LConnectTunnelClientVersion -ClientPath $Client
 Write-Host "Tunnel client: $($TunnelClientInfo.Raw)"
 
 if (-not (Test-Path -LiteralPath (Join-Path $Root 'node_modules\@modelcontextprotocol\sdk'))) {
     Write-Host 'Installing local MCP dependencies...'
+    if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
+        throw 'Local MCP dependencies missing and npm is unavailable. Recreate a complete portable package including node_modules.'
+    }
     & npm ci --omit=dev --prefix $Root --no-audit --no-fund
     if ($LASTEXITCODE -ne 0) { throw "npm install failed (exit $LASTEXITCODE)." }
 }
@@ -84,6 +102,7 @@ if (Test-Path -LiteralPath $State) {
     }
 }
 
+Assert-PluginFolderDatabaseReleased -Root $Root
 $ConnectionSettings = Get-LConnectConnectionSettings -Root $Root
 
 # One-time compatibility migration for installations that predate separated
@@ -119,6 +138,7 @@ if (-not $ConnectionSettings) {
     throw 'CONNECTION_SETTINGS_NOT_CONFIGURED: Connection setup is incomplete.'
 }
 
+Assert-PluginFolderCoexistence -Root $Root -TunnelId ([string]$ConnectionSettings.tunnel_id) -HealthPort ([int]$ConnectionSettings.health_port)
 $Profile = Write-LConnectProfile -Root $Root
 $ResolvedOrganizationId = if (-not [string]::IsNullOrWhiteSpace($OrganizationId)) {
     [string]$OrganizationId
@@ -180,3 +200,6 @@ Write-Host 'MCP scope: 9 understanding-memory tools only; no shell or unrestrict
 Write-Host "Tunnel ID: $($ConnectionSettings.tunnel_id)"
 Write-Host "Health port: $($ConnectionSettings.health_port)"
 Write-Host 'Run Status-Plugin.cmd to check readiness.'
+} finally {
+    if ($StartGuard) { $StartGuard.Dispose() }
+}

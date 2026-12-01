@@ -9,13 +9,11 @@ $Root = $PSScriptRoot
 $Client = Join-Path $Root 'tunnel-client.exe'
 $Maintenance = Join-Path $Root 'scripts\TunnelClientMaintenance.ps1'
 $CredentialHelper = Join-Path $Root 'scripts\SecureCredential.ps1'
-
-if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
-    throw 'Node.js was not found. Install Node.js LTS first.'
-}
-if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
-    throw 'npm was not found. Install Node.js LTS first.'
-}
+$NodeHelper = Join-Path $Root 'scripts\PluginNode.ps1'
+if(-not(Test-Path -LiteralPath $NodeHelper -PathType Leaf)){throw 'Portable Node resolver missing'}
+. $NodeHelper
+$NodeRuntime=Resolve-PluginNode -Root $Root
+$env:PATH=$NodeRuntime.Dir+[IO.Path]::PathSeparator+$env:PATH
 if (-not (Test-Path -LiteralPath $Maintenance)) {
     throw "Missing maintenance script: $Maintenance"
 }
@@ -26,10 +24,13 @@ if (-not (Test-Path -LiteralPath $CredentialHelper)) {
 . $Maintenance
 . $CredentialHelper
 
-Write-Host 'Installing Node dependencies...'
-& npm ci --omit=dev --no-audit --no-fund --prefix $Root
-if ($LASTEXITCODE -ne 0) {
-    throw "npm install failed (exit $LASTEXITCODE)."
+if (-not (Test-Path -LiteralPath (Join-Path $Root 'node_modules\@modelcontextprotocol\sdk'))) {
+    if(-not(Get-Command npm -ErrorAction SilentlyContinue)) {throw 'Dependencies not bundled and npm missing; include node_modules for true Portable use.'}
+    Write-Host 'Installing missing Node dependencies...'
+    & npm ci --omit=dev --no-audit --no-fund --prefix $Root
+    if ($LASTEXITCODE -ne 0) {throw "npm install failed (exit $LASTEXITCODE)."}
+} else {
+    Write-Host 'Using existing local node_modules (no system npm required).'
 }
 
 New-Item -ItemType Directory -Force -Path (Join-Path $Root 'runtime'), (Join-Path $Root 'logs') | Out-Null

@@ -21,8 +21,37 @@ namespace OngoingUnderstanding {
         private static extern IntPtr OpenProcess(uint desiredAccess, bool inheritHandle, uint processId);
         [DllImport("kernel32.dll",SetLastError=true)]
         private static extern bool CloseHandle(IntPtr processHandle);
+        [DllImport("kernel32.dll",CharSet=CharSet.Unicode,SetLastError=true)]
+        private static extern bool QueryFullProcessImageName(IntPtr handle, uint flags, System.Text.StringBuilder value, ref uint size);
+        [DllImport("kernel32.dll",SetLastError=true)]
+        private static extern bool GetProcessTimes(IntPtr handle, out long created, out long exited, out long kernel, out long user);
+        [DllImport("kernel32.dll",SetLastError=true)]
+        private static extern bool TerminateProcess(IntPtr handle, uint exitCode);
+        public static string TerminateVerified(int pid, string expectedImage, long expectedCreationUtcTicks) {
+            // Only PROCESS_TERMINATE + PROCESS_QUERY_LIMITED_INFORMATION are required.
+            // Retaining the handle eliminates PID-reuse between checking and termination.
+            IntPtr handle=OpenProcess(0x1001,false,(uint)pid);
+            if(handle==IntPtr.Zero) return "OPEN_FAILED:"+Marshal.GetLastWin32Error();
+            try {
+                uint length=32768;
+                var text=new System.Text.StringBuilder((int)length);
+                if(!QueryFullProcessImageName(handle,0,text,ref length))
+                    return "IMAGE_QUERY_FAILED:"+Marshal.GetLastWin32Error();
+                if(!string.Equals(System.IO.Path.GetFullPath(text.ToString()),System.IO.Path.GetFullPath(expectedImage),StringComparison.OrdinalIgnoreCase))
+                    return "IMAGE_MISMATCH";
+                long created,exited,kernel,user;
+                if(!GetProcessTimes(handle,out created,out exited,out kernel,out user))
+                    return "CREATE_TIME_QUERY_FAILED:"+Marshal.GetLastWin32Error();
+                long actualTicks=DateTime.FromFileTimeUtc(created).Ticks;
+                if(Math.Abs(actualTicks-expectedCreationUtcTicks)>TimeSpan.TicksPerSecond)
+                    return "CREATION_TIME_MISMATCH";
+                if(!TerminateProcess(handle,0))
+                    return "TERMINATE_FAILED:"+Marshal.GetLastWin32Error();
+                return "TERMINATED";
+            } finally { CloseHandle(handle); }
+        }
         public static bool CanTerminate(int pid) {
-            IntPtr handle=OpenProcess(0x0001,false,(uint)pid); // PROCESS_TERMINATE
+            IntPtr handle=OpenProcess(0x1001,false,(uint)pid); // PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION
             if(handle==IntPtr.Zero) return false;
             CloseHandle(handle);
             return true;
@@ -34,6 +63,27 @@ namespace OngoingUnderstanding {
         return [OngoingUnderstanding.PluginProcessStopAccess]::CanTerminate($ProcessId)
     } catch {
         return $false
+    }
+}
+
+function Invoke-PluginTerminateVerifiedProcess {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory=$true)][int]$ProcessId,
+        [Parameter(Mandatory=$true)][string]$ExpectedPath,
+        [Parameter(Mandatory=$true)][DateTime]$ExpectedCreationTime
+    )
+    $Path = Get-PluginCanonicalProcessPath -ImagePath $ExpectedPath
+    if (-not $Path) { throw "Refusing to terminate PID ${ProcessId}: process executable path cannot be verified." }
+    # The native helper checks the image and creation timestamp on the SAME
+    # process handle that it terminates. This requests fewer privileges than
+    # System.Diagnostics.Process.Kill used by Stop-Process on some Windows builds.
+    $Status = [OngoingUnderstanding.PluginProcessStopAccess]::TerminateVerified(
+        $ProcessId, $Path, $ExpectedCreationTime.ToUniversalTime().Ticks
+    )
+    if ($Status -ne 'TERMINATED') {
+        if (-not (Get-Process -Id $ProcessId -ErrorAction SilentlyContinue)) { return }
+        throw "Verified Plugin PID ${ProcessId} not terminated: $Status"
     }
 }
 

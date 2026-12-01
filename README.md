@@ -26,6 +26,10 @@
 
 Each record's `kind` distinguishes projects from consulting topics and conversation themes. `project_id` is a stable **memory key** for any of these record types; it is not a filesystem path.
 
+## Portable and one process per folder
+
+OngoingUnderstanding follows the MakePortableProgram approach: **one running Plugin per folder**, while separate extracted folders may run in parallel with their own SQLite data, Health Port and Cloud Tunnel ID. Start is serialized with a per-folder file lock and rejects orphan database locks; there is **no multi-instance manager** inside a folder. The Product bundles Node.js 24+ in `bin/node/node.exe` and local `node_modules`, so normal operation requires no system-wide Node/npm. Cross-machine Windows DPAPI credentials and OS Autostart tasks still require reconfiguration. See [Portable requirements (Thai)](docs/PORTABLE_TH.md).
+
 ## Windows Product lifecycle (generic command names)
 
 The connected Product uses **`Start-Plugin.cmd`, `Stop-Plugin.cmd`, `Restart-Plugin.cmd`, `Status-Plugin.cmd`** rather than the old LConnect-prefixed command names. Additional commands include `Setup-Plugin.cmd`, `Install-Plugin.cmd`, `Refresh-Plugin.cmd`, Credential and Autostart management, plus `Update-TunnelClient.cmd`. The old LConnect commands are archived locally on migration, not kept as active root commands.

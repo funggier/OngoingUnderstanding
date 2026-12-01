@@ -1,10 +1,13 @@
 [CmdletBinding()]
 param(
-  [string]$ProductPath = 'T:\Space\Products\MCPTools\OngoingUnderstanding',
+  [string]$ProductPath,
   [switch]$SkipDependencyInstall
 )
 $ErrorActionPreference='Stop'
 $Source=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+if([string]::IsNullOrWhiteSpace($ProductPath)) {
+  $ProductPath=Join-Path $Source '..\..\..\Products\MCPTools\OngoingUnderstanding'
+}
 $Target=(Resolve-Path -LiteralPath $ProductPath -ErrorAction Stop).Path
 if([string]::Equals($Source,$Target,[StringComparison]::OrdinalIgnoreCase)){throw 'Source and product cannot be the same'}
 $Client=Join-Path $Target 'tunnel-client.exe'
@@ -26,7 +29,7 @@ $Commands=@(
 $RootFiles=@('plugin-mcp.mjs','package.json','package-lock.json','README.md','LICENSE','plugin.json','.app.json','mcp.json','Reset-Data.bat','Export-Data.bat','Import-Data.bat','Verify-Data.bat','Start-MCP.cmd')
 foreach($cmd in $Commands){ $RootFiles+=($cmd+'.ps1');$RootFiles+=($cmd+'.cmd') }
 $ScriptFiles=@('ConnectionSettings.ps1','SecureCredential.ps1','TunnelClientMaintenance.ps1',
-  'PluginAutostart.ps1','Restart-PluginWorker.ps1','Probe-PluginMcp.mjs','PluginProcessIdentity.ps1','PluginElevation.ps1')
+  'PluginAutostart.ps1','Restart-PluginWorker.ps1','Probe-PluginMcp.mjs','PluginProcessIdentity.ps1','PluginElevation.ps1','PluginFolderGuard.ps1','PluginNode.ps1','Prepare-Portable-Node.ps1')
 $Required=@($RootFiles|ForEach-Object{Join-Path $Source $_})+
           @($ScriptFiles|ForEach-Object{Join-Path $Source ('scripts\'+$_)})
 foreach($f in $Required){if(-not(Test-Path -LiteralPath $f -PathType Leaf)){throw "Missing source file: $f"}}
@@ -70,9 +73,10 @@ try {
       & npm ci --omit=dev --no-audit --no-fund
       if($LASTEXITCODE -ne 0){throw 'npm ci failed'}
     }
-    & node --check plugin-mcp.mjs
+    $NodeExecutable=if(Test-Path 'bin\node\node.exe') {(Join-Path $Target 'bin\node\node.exe')} else {'node'}
+    & $NodeExecutable --check plugin-mcp.mjs
     if($LASTEXITCODE -ne 0){throw 'Plugin entrypoint syntax error'}
-    & node scripts\Probe-PluginMcp.mjs
+    & $NodeExecutable scripts\Probe-PluginMcp.mjs
     if($LASTEXITCODE -ne 0){throw 'MCP nine-tool probe failed'}
   } finally {Pop-Location}
 

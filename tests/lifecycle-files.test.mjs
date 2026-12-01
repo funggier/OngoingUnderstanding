@@ -46,7 +46,10 @@ test("tunnel configuration, restart worker and autostart all invoke generic plug
   assert.ok(identity.includes("QueryFullProcessImageName"),"must support native image-path fallback");
   const stop=fs.readFileSync(path.join(root,"Stop-Plugin.ps1"),"utf8");
   assert.ok(stop.includes("Get-PluginVerifiedDescendants"),"must verify descendants with process lifetime");
-  assert.ok(stop.includes("Stop-Process -Id $ChildId"),"must terminate only validated child process IDs");
+  assert.ok(stop.includes("NotePropertyName VerifiedImage"),"must snapshot each child image before stopping the parent");
+  assert.ok(stop.indexOf("NotePropertyName VerifiedImage") < stop.indexOf("Invoke-PluginTerminateVerifiedProcess -ProcessId $Id"),"must verify child images before stopping parent");
+  assert.ok(stop.includes("Invoke-PluginTerminateVerifiedProcess -ProcessId $ChildId"),"must terminate only validated child process IDs using native restricted rights");
+  assert.ok(!stop.includes("Stop-Process -Id $Id -Force"),"must not use PowerShell Stop-Process with broader rights");
   assert.ok(!stop.includes("& $Taskkill /PID $Id /T /F"),"generic taskkill tree kill is unsafe when parent PIDs are stale");
   assert.ok(stop.includes("Assert-PluginBackupFilesReady"),"must verify locks are released for backup");
   assert.ok(stop.includes("[IO.FileShare]::None"),"must check exclusively for file handles");
