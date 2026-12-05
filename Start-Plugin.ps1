@@ -196,7 +196,7 @@ if (-not (Get-Process -Id $Process.Id -ErrorAction SilentlyContinue)) {
 }
 
 Write-Host "OngoingUnderstanding Plugin started (PID $($Process.Id))."
-Write-Host 'MCP scope: 9 understanding-memory tools only; no shell or unrestricted filesystem tools.'
+Write-Host 'MCP scope: 12 understanding-memory tools only; no shell or unrestricted filesystem tools.'
 Write-Host "Tunnel ID: $($ConnectionSettings.tunnel_id)"
 Write-Host "Health port: $($ConnectionSettings.health_port)"
 Write-Host 'Run Status-Plugin.cmd to check readiness.'

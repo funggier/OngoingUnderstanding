@@ -21,18 +21,27 @@ const snapshot = z.object({
 }).strict();
 
 export function createServer(store = new UnderstandingStore({dataDir:process.env.OU_DATA_DIR})) {
-  const server = new McpServer({ name:"OngoingUnderstanding",version:"0.2.0" });
+  const server = new McpServer({ name:"OngoingUnderstanding",version:"0.4.0" });
   const reply = (value,err=false)=>({content:[{type:"text",text:JSON.stringify(value)}],...(err?{isError:true}:{})});
   const tool = (name,description,schema,fn)=>server.tool(name,description,schema,async args=>{
     try{return reply(await fn(args));}
     catch(error){return reply({code:error.code??"ERROR",error:error.message},true);}
   });
-  tool("understandings_list","List the stored understanding records for projects, consulting topics and meaningful ongoing conversations. Does not inspect source repositories or chats.",{},()=>({projects:store.listProjects()}));
+  tool("understandings_list","List all memory records and their parent topics. Includes stable memory keys and parent topic IDs, timestamps and counts.",{},()=>({topics:store.listTopics(),projects:store.listProjects()}));
+  tool("understanding_topics_list","List main storage topics (e.g. ChatGPT Project name P-Agent-Nori), creation/update timestamps, memory counts and revision counts. Select a topic before writing.",{},()=>({topics:store.listTopics()}));
+  tool("understanding_topic_create","Create a main topic for a ChatGPT Project or a continuing subject. Data is scoped by stable topic ID; do not create duplicates when the name already exists.",{
+    topic_id:z.string().min(1).max(80).describe("Stable lowercase slug for the parent topic, e.g. p-agent-nori"),
+    title:z.string().min(1).max(160).describe("Human-readable topic name, e.g. P-Agent-Nori")
+  },args=>store.createTopic(args));
+  tool("understanding_topic_assign","Move an EXISTING memory record into an existing parent topic without rewriting historical revision IDs or hashes. Does not delete the memory.",{
+    project_id:projectId,topic_id:z.string().min(1).max(80)
+  },args=>store.assignTopic(args));
   tool("understanding_read","Read current synthesized understanding for a project or conversational topic and its revision. Call when entering a relevant topic and before saving. This is AI-authored memory, not live chat history.",{
     project_id:projectId,
   },({project_id})=>store.readCurrent(project_id));
   tool("understanding_save","Persist AI-synthesized CURRENT understanding of a project, useful consultation, or evolving conversational topic as a revision. AI must first read, reconcile old/new meaning (not merely summarize), then supply the complete updated snapshot. Call when useful new understanding arises, even in casual discussions; never save all messages. Rejects stale writes.",{
     project_id:projectId,
+    topic_id:z.string().min(1).max(80).optional().describe("Parent topic ID. On new records, create the topic first; on existing records retain its current topic unless reassigned explicitly."),
     kind:z.enum(["project","topic","conversation"]).optional().describe("Independent memory category; default project; use topic for consulting/ideas and conversation for sustained casual themes"),
     title:z.string().min(1).max(160).optional(),
     repository:z.string().max(1500).optional(),
@@ -44,6 +53,7 @@ export function createServer(store = new UnderstandingStore({dataDir:process.env
   },args=>{
     const result=store.save(args);
     return { saved:result.saved, unchanged:!!result.unchanged, replay:!!result.replay, project_id:result.project_id,
+      topic_id:store.projectRow(result.project_id)?.topic_id,
       revision:result.revision, hash:result.hash, created_at:result.created_at };
   });
   tool("revisions_list","List project understanding revisions, reasons and hashes; old versions are retained even after semantic synthesis.",{
@@ -72,7 +82,7 @@ export function createServer(store = new UnderstandingStore({dataDir:process.env
 }
 export async function startServer() {
   const { server }=createServer();
-  console.error("OngoingUnderstanding starting: nine scoped tools including safe import/export for project, topic and conversational understanding");
+  console.error("OngoingUnderstanding starting: twelve scoped tools with parent-topic grouping and safe import/export");
   await server.connect(new StdioServerTransport());
 }
 if(process.argv[1] && import.meta.url === new URL(`file:///${process.argv[1].replaceAll("\\","/")}`).href){

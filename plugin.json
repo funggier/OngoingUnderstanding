@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "ongoingunderstanding",
-  "version": "0.2.0",
-  "description": "Independent versioned understanding memory MCP for projects, consulting, ideas and meaningful conversations; compatible with ThinkingCNX, ThinkingAR and ThinkingEVO.",
+  "version": "0.4.0",
+  "description": "ChatGPT-first, topic-organized versioned understanding memory for projects and durable subjects, with automatic AI-managed topics and scoped history.",
   "repository": "https://github.com/funggier/OngoingUnderstanding",
   "license": "MIT",
   "author": {
@@ -13,12 +13,12 @@
       "apps": "./.app.json",
       "interface": {
         "displayName": "OngoingUnderstanding",
-        "shortDescription": "Versioned understanding memory",
-        "longDescription": "Track evolving AI understanding of projects, advice, ideas and meaningful conversations in a durable revision history. Can be used independently or with ThinkingCNX, ThinkingAR and ThinkingEVO.",
+        "shortDescription": "ChatGPT Project and topic memory",
+        "longDescription": "Organize evolving versioned understanding under ChatGPT Projects or independently created topics; preserve revisions, timestamps and history across sessions.",
         "developerName": "funggier",
         "category": "Productivity",
         "capabilities": [],
-        "defaultPrompt": "Use OngoingUnderstanding independently. Read any existing relevant understanding before replying, then save a reconciled new version whenever a meaningful new understanding arises, even during casual conversation or consulting."
+        "defaultPrompt": "Use OngoingUnderstanding for ChatGPT work: identify an existing topic by ChatGPT Project name when actually known, or create/reuse an independent topic when the discussion develops durable understanding. Automatically read, synthesize and save meaningful updates as they occur; retain existing stable memory IDs and revision histories and avoid duplicate or irrelevant topics."
       }
     }
   }

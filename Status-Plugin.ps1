@@ -95,6 +95,6 @@ if (-not $SkipMcpProbe) {
     if ($LASTEXITCODE -ne 0) { Write-Warning ("MCP probe failed ("+$LASTEXITCODE+")"); $StatusCode = [Math]::Max($StatusCode,4) }
   }
 }
-if ($StatusCode -eq 0) { Write-Host 'Status: PASS (tunnel ready and local nine-tool MCP validated)' }
+if ($StatusCode -eq 0) { Write-Host 'Status: PASS (tunnel ready and local twelve-tool MCP validated)' }
 else { Write-Host ("Status: INCOMPLETE ("+$StatusCode+")") }
 exit $StatusCode

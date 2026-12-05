@@ -48,7 +48,7 @@ test("live MCP remains responsive and revision state is correct after external s
     assert.equal(all.status,0,all.stdout+"\n"+all.stderr);
     const listed=decode(await client.callTool({name:"understandings_list",arguments:{}}));
     assert.equal(listed.projects.length,0);
-    assert.equal((await client.listTools()).tools.length,9);
+    assert.equal((await client.listTools()).tools.length,12);
     const after=decode(await client.callTool({name:"understanding_save",arguments:{
       project_id:"after",expected_revision:0,kind:"topic",title:"After",
       change_reason:"new insight",understanding:{...snapshot,current_state:"Still running"}

@@ -77,7 +77,7 @@ try {
     & $NodeExecutable --check plugin-mcp.mjs
     if($LASTEXITCODE -ne 0){throw 'Plugin entrypoint syntax error'}
     & $NodeExecutable scripts\Probe-PluginMcp.mjs
-    if($LASTEXITCODE -ne 0){throw 'MCP nine-tool probe failed'}
+    if($LASTEXITCODE -ne 0){throw 'MCP twelve-tool probe failed'}
   } finally {Pop-Location}
 
   foreach($f in $LegacyRoot){Remove-Item -LiteralPath $f.FullName -Force}

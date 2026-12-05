@@ -6,7 +6,7 @@
 1. แตกไฟล์ ZIP จากหน้า GitHub Releases ลงโฟลเดอร์ที่ต้องการ ห้ามเปิดจากใน ZIP โดยตรง
 2. ใน Portable Package ควรมี `bin/node/node.exe`, `node_modules/`, `src/`, `scripts/` และ `tunnel-client.exe`; ไม่ต้องติดตั้ง Node.js ทั่วเครื่อง
 3. สำหรับเชื่อม ChatGPT ให้เปิด `Setup-Plugin.cmd` แล้วระบุ Tunnel ID, Organization ID, Runtime API Key และ Health Port ตามบัญชีที่มีสิทธิ์ของตน
-4. เปิด `Start-Plugin.cmd` จากนั้นใช้ `Status-Plugin.cmd` ตรวจ Health/Ready และ MCP Tools 9 ตัว
+4. เปิด `Start-Plugin.cmd` จากนั้นใช้ `Status-Plugin.cmd` ตรวจ Health/Ready และ MCP Tools 12 ตัว
 5. เมื่อเชื่อม ChatGPT Connector/App แล้ว ลองให้ AI เรียก `understandings_list` หรืออ่านหัวข้อด้วย `understanding_read`
 
 ถ้าต้องการใช้เฉพาะ Local MCP (stdio) ให้ MCP Host เรียก `Start-MCP.cmd` โดยไม่ต้องเปิด Cloud Tunnel
@@ -14,7 +14,7 @@
 ## 2. ความเข้าใจและการอ่านย้อนหลัง
 AI อ่านความเข้าใจล่าสุด สังเคราะห์ข้อกำหนด การตัดสินใจ หลักฐาน และข้อสงสัยกับข้อมูลใหม่ แล้วบันทึกเป็น R1, R2, R3 ฯลฯ โดยเก็บประวัติก่อนหน้า ไม่ใช่การย่อแชตเพียงอย่างเดียว
 
-MCP Tools มี 9 ตัว: `understandings_list`, `understanding_read`, `understanding_save`, `revisions_list`, `revision_read`, `revisions_compare`, `revisions_search`, `understanding_export`, `understanding_import`
+MCP Tools มี 12 ตัว: `understandings_list`, `understanding_topics_list`, `understanding_topic_create`, `understanding_topic_assign`, `understanding_read`, `understanding_save`, `revisions_list`, `revision_read`, `revisions_compare`, `revisions_search`, `understanding_export`, `understanding_import`
 
 ## 3. คำสั่งโปรแกรม
 | คำสั่ง | หน้าที่ |
@@ -23,7 +23,7 @@ MCP Tools มี 9 ตัว: `understandings_list`, `understanding_read`, `unde
 | `Start-Plugin.cmd` | เริ่ม Plugin ของโฟลเดอร์นี้; ไม่เปิดซ้ำ |
 | `Stop-Plugin.cmd` | หยุด Tunnel และ Process ลูกที่ตรวจสอบแล้ว |
 | `Restart-Plugin.cmd` | หยุดและเปิดใหม่ |
-| `Status-Plugin.cmd` | ตรวจ PID, Ready และ MCP 9 Tools |
+| `Status-Plugin.cmd` | ตรวจ PID, Ready และ MCP 12 Tools |
 | `Backup-Plugin.cmd` | หยุด → ตรวจ File Lock → ZIP โฟลเดอร์โปรแกรม (รวมข้อมูลส่วนตัว) |
 | `Export-Data.bat` / `Import-Data.bat` | ส่งออก / นำเข้า JSON Archive |
 | `Verify-Data.bat` | ตรวจสอบประวัติ Revision |
@@ -34,8 +34,8 @@ MCP Tools มี 9 ตัว: `understandings_list`, `understanding_read`, `unde
 ## 4. Reset Data ใช้ Y หรือ y
 | คำสั่ง | ข้อมูลที่ลบ | ข้อมูลที่คงอยู่ |
 | --- | --- | --- |
-| `Reset-Data.bat` | ความเข้าใจและ Revision ทุกหัวข้อ | Credential, Connection Settings, Export/Import JSON, โปรแกรม |
-| `Reset-Data.bat project-a` | ความเข้าใจและ Revision ของ `project-a` เท่านั้น | หัวข้ออื่น, Credential, Settings, JSON |
+| `Reset-Data.bat` | เปิดรายการหัวข้อให้เลือกด้วยหมายเลข ชื่อหัวข้อ หรือ ID แล้วลบเฉพาะหัวข้อที่เลือก | Credential, Connection Settings, Export/Import JSON, โปรแกรม |
+| `Reset-Data.bat p-agent-nori` | ความเข้าใจและ Revision ของ `P-Agent-Nori` เท่านั้น | หัวข้ออื่น, Credential, Settings, JSON |
 | `Reset-Data.bat all --purge` | ความเข้าใจทั้งหมดและ JSON ใน `data/exports`, `data/imports` | **Credential, Settings และโปรแกรม** |
 
 คำสั่งจะแสดงขอบเขตการลบและพาธโฟลเดอร์ข้อมูล ให้ตอบ **`Y` หรือ `y` แล้ว Enter** เพื่อยืนยัน ตอบอย่างอื่นรวมถึง `yes` หรือกด Enter เปล่าจะยกเลิก โดยไม่แตะฐานข้อมูล
@@ -71,3 +71,17 @@ MCP Tools มี 9 ตัว: `understandings_list`, `understanding_read`, `unde
 ดู [คู่มือคำสั่ง](PLUGIN_COMMANDS_TH.md), [Portable](PORTABLE_TH.md) และ [การ Deploy](DEPLOYMENT_TH.md) สำหรับรายละเอียดเพิ่มเติม
 
 โค้ด OngoingUnderstanding ใช้ MIT; Node.js, Secure MCP Tunnel Client และ Dependencies ใช้สิทธิ์ของผู้เผยแพร่แต่ละราย ดู THIRD_PARTY_LICENSES ภายใน Portable ZIP ไม่มี API Key หรือการเชื่อมต่อที่พร้อมใช้งานให้ ต้องตั้งค่าด้วยตนเอง
+
+## 9. การจัดหัวข้อหลักสำหรับ ChatGPT และหัวข้อที่ AI สร้างเอง (v0.4.0)
+
+OngoingUnderstanding ออกแบบให้ทำงานร่วมกับ **ChatGPT เป็นหลัก** และแยกความเข้าใจเป็น **หัวข้อหลัก (Topic) → รายการความจำ (Record) → Revision** เช่น ChatGPT Project ชื่อ `P-Agent-Nori` ใช้หัวข้อหลัก `p-agent-nori` เพื่อรวมข้อมูล `nori` เดิม โดย **ไม่เปลี่ยน project_id, revision hash, revision ลำดับ และวันที่เดิม**.
+
+ถ้ามีเรื่องใหม่ที่สมควรจำข้ามการสนทนา AI สามารถสร้างหัวข้อใหม่เองด้วย `understanding_topic_create` และบันทึก/อัปเดตข้อมูลอย่างต่อเนื่องผ่าน `understanding_save` โดยไม่ต้องให้ผู้ใช้สั่งบันทึกทุกครั้ง ควรตรวจสอบชื่อและเนื้อหาของหัวข้อเดิมก่อนสร้าง เพื่อไม่สร้างหัวข้อซ้ำหรือเก็บบทสนทนาที่ไม่มีความสำคัญ
+
+**ข้อจำกัดของ ChatGPT:** ไม่ได้มีชื่อ ChatGPT Project เป็นข้อมูลส่งถึง AI/MCP ในทุกกรณี หากไม่เห็นชื่อโปรเจกต์ ให้ใช้หัวข้อที่ระบุชัดเจนจากบริบทการสนทนา หรือหัวข้อเดิมที่เกี่ยวข้อง ไม่ควรเดาว่ากำลังอยู่ใน ChatGPT Project ใด
+
+เครื่องมือ MCP ใหม่ 3 ตัว: `understanding_topics_list` (ดูหัวข้อหลักพร้อมเวลาและจำนวนความจำ), `understanding_topic_create` (สร้างหัวข้อ), `understanding_topic_assign` (ย้ายรายการเดิมโดยรักษาประวัติทั้งหมด)
+
+**วิธี Reset:** เปิด `Reset-Data.bat` โปรแกรมจะแสดงเลขหัวข้อ ชื่อ ID วันที่สร้างและแก้ไขครั้งล่าสุด ให้กรอกหมายเลข ชื่อหัวข้อ หรือ ID และตอบ `Y` หรือ `y` เพื่อยืนยัน **เฉพาะหัวข้อที่เลือก** จะถูกลบพร้อม Revision ทั้งหมด การลบทุกหัวข้อต้องระบุ `all` หรือพิมพ์ `all` ในหน้าจอเลือกหัวข้อ ส่วน `Reset-Data.bat all --purge` ลบ JSON archives เพิ่มเติม
+
+ใช้ Reset ได้ทั้งตอน Plugin ทำงานอยู่และหลัง Stop; ไม่มีคำสั่ง Reset ให้ AI ผ่าน MCP; Credential และ Settings ไม่ถูกลบ ข้อมูล SQLite อยู่ภายใต้ `data/understanding.sqlite` และ `data/topics/<topic-id>` เป็นสำเนาอ่านได้ของข้อมูลล่าสุด ไม่ใช่แหล่งข้อมูลหลัก

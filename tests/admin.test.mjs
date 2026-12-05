@@ -70,7 +70,7 @@ test("scoped Reset deletes only selected memory and its full revision chain",()=
   store.close();
   const reset=run(dir,["project-a"],"y");
   assert.equal(reset.status,0,reset.stdout+"\n"+reset.stderr);
-  assert.deepEqual(parseResult(reset),{project_id:"project-a",deleted:true});
+  assert.deepEqual(parseResult(reset),{topic_id:"project-a",deleted:true,deleted_projects:1});
   const check=new UnderstandingStore({dataDir:dir});
   assert.equal(check.readCurrent("project-a").exists,false);
   assert.equal(check.listRevisions("project-a").total,0);

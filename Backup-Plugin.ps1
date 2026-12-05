@@ -55,10 +55,16 @@ try {
     $Zip = [IO.Compression.ZipFile]::OpenRead($Archive)
     try {
         $Names = @($Zip.Entries | ForEach-Object {$_.FullName.Replace('\','/')})
-        $Sqlite = @($Names | Where-Object {$_ -match '/data/understanding[.]sqlite$'}).Count
-        $Mcp = @($Names | Where-Object {$_ -match '/plugin-mcp[.]mjs$'}).Count
+        # Match only the real installation root, not historical local-backups
+        # or arbitrary nested directories that can contain extra plugin files.
+        $ZipRoot=[IO.Path]::GetFileName($Product)
+        $ExpectedSqlite=$ZipRoot+'/data/understanding.sqlite'
+        $ExpectedMcp=$ZipRoot+'/plugin-mcp.mjs'
+        $Sqlite=@($Names | Where-Object {$_ -eq $ExpectedSqlite}).Count
+        $Mcp=@($Names | Where-Object {$_ -eq $ExpectedMcp}).Count
         if ($Sqlite -ne 1 -or $Mcp -ne 1) {
-            throw 'Backup verification failed: SQLite database or MCP entrypoint not found in ZIP.'
+            throw ("Backup verification failed: SQLite="+$Sqlite+" MCP="+$Mcp+
+              "; expected "+$ExpectedSqlite+" and "+$ExpectedMcp)
         }
         Write-Host ("ZIP validated: "+$Names.Count+" entries")
     } finally { $Zip.Dispose() }

@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
-test("live MCP stdio exposes nine scoped memory and archive tools; save/read/STALE",async()=>{
+test("live MCP stdio exposes twelve scoped memory and archive tools; save/read/STALE",async()=>{
   const dir=mkdtempSync(path.join(os.tmpdir(),"ongoing-mcp-"));
   const transport=new StdioClientTransport({
     command:process.execPath,args:[process.env.OU_TEST_ENTRYPOINT ?? path.resolve("src/mcp.mjs")],env:{...process.env,OU_DATA_DIR:dir},stderr:"pipe"
@@ -18,7 +18,7 @@ test("live MCP stdio exposes nine scoped memory and archive tools; save/read/STA
     assert.deepEqual(names,[
       "revision_read","revisions_compare","revisions_list","revisions_search",
       "understanding_export","understanding_import","understanding_read",
-      "understanding_save","understandings_list"
+      "understanding_save","understanding_topic_assign","understanding_topic_create","understanding_topics_list","understandings_list"
     ]);
     const current=await client.callTool({name:"understanding_read",arguments:{project_id:"test"}});
     assert.equal(JSON.parse(current.content[0].text).exists,false);

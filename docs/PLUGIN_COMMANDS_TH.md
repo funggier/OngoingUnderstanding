@@ -4,7 +4,7 @@
 
 Source Repository: `T:\Space\Projects\ProjectsPlugin\OngoingUnderstanding`
 
-OngoingUnderstanding เป็น MCP สำหรับความเข้าใจที่พัฒนาอย่างต่อเนื่อง โดยมี MCP tools **9 ตัว** เท่านั้น ไม่เปิด Shell หรือสิทธิ์จัดการไฟล์ทั่วไปแก่ AI. Runtime ใช้ Node.js 24+ และ tunnel-client.exe (เมื่อเชื่อม ChatGPT Cloud).
+OngoingUnderstanding เป็น MCP สำหรับความเข้าใจที่พัฒนาอย่างต่อเนื่อง โดยมี MCP tools **12 ตัว** เท่านั้น ไม่เปิด Shell หรือสิทธิ์จัดการไฟล์ทั่วไปแก่ AI. Runtime ใช้ Node.js 24+ และ tunnel-client.exe (เมื่อเชื่อม ChatGPT Cloud).
 
 หนึ่งโฟลเดอร์เปิดได้เพียงหนึ่ง Tunnel เท่านั้น แต่สามารถเปิดจากคนละโฟลเดอร์พร้อมกันได้เมื่อใช้พอร์ต Health และ Tunnel ID ไม่ซ้ำกัน โดยมี `bin\node\node.exe` สำหรับ Portable Node 24+ ใน Product ดูรายละเอียด [PORTABLE_TH.md](PORTABLE_TH.md)
 
@@ -17,7 +17,7 @@ OngoingUnderstanding เป็น MCP สำหรับความเข้า
 | `Stop-Plugin.cmd` | หยุด Tunnel และ MCP Process ลูกทั้งหมดของ Plugin | ตรวจตัวตน PID/เวลาเริ่มและสิทธิ์หยุด Process ทุกตัวก่อนทำงาน; หากสิทธิ์ไม่พอจะขออนุมัติ UAC สำหรับ Stop อีกครั้ง ไม่หยุด Process อื่น |
 | `Backup-Plugin.cmd` | หยุด Plugin → ตรวจไฟล์ → ZIP ทั้ง Product → ตรวจ ZIP | สร้าง ZIP ที่โฟลเดอร์ `OngoingUnderstanding-Backups` ระดับเดียวกับ Product; ปล่อย Plugin หยุดไว้จนกว่าจะ Start เอง |
 | `Restart-Plugin.cmd` | สั่ง Worker หยุดและเริ่ม Tunnel ใหม่ | ตรวจสิทธิ์หยุด Tunnel ทั้งชุดก่อนสั่ง Worker; ขออนุมัติผ่าน UAC เมื่อจำเป็น จากนั้นตรวจ `logs\restart-*.log` สำหรับ `restart_complete` |
-| `Status-Plugin.cmd` | ตรวจ PID, `/healthz`, `/readyz` และรายการ MCP 9 Tools | ตรวจตัวตน Process ผ่าน Get-Process/CIM และ MCP stdio probe จาก Product จริง; รายงาน `not_observed` ของ Tunnel แยกจาก Local Probe |
+| `Status-Plugin.cmd` | ตรวจ PID, `/healthz`, `/readyz` และรายการ MCP 12 Tools | ตรวจตัวตน Process ผ่าน Get-Process/CIM และ MCP stdio probe จาก Product จริง; รายงาน `not_observed` ของ Tunnel แยกจาก Local Probe |
 | `Refresh-Plugin.cmd` | ล้าง Runtime state/logs ที่สร้างอัตโนมัติ เมื่อ Tunnel หยุด | `-KeepLogs` เพื่อเก็บ Logs; ไม่ลบหน่วยความจำ/Settings |
 | `Install-Plugin.cmd` | ติดตั้ง/ตรวจ Node dependencies และ tunnel-client | `-SkipTunnelClientDownload` ใช้ binary ที่ติดตั้งแล้ว |
 | `Update-TunnelClient.cmd` | อัปเดต tunnel-client โดยใช้ GitHub Release | **หยุด Plugin ก่อน**, ต้องใช้เครือข่าย |
@@ -60,7 +60,7 @@ Autostart ใช้ `Start-Plugin.ps1 -NonInteractive`; ไม่มีการ
 
 `Reset-Data.bat`, `Export-Data.bat`, `Import-Data.bat`, `Verify-Data.bat` ทำงานกับ SQLite memory ของ Plugin; ไม่ลบ Source/Repository จริง. AI ยังเรียก `understanding_export` และ `understanding_import` ผ่าน MCP ได้ (Import ต้อง Preview ก่อนเสมอ)
 
-- `Reset-Data.bat` หรือ `Reset-Data.bat <memory-id>` — **สั่งได้ทั้งขณะ Plugin/MCP ทำงานอยู่และหลัง Stop** แสดงขอบเขตและรายละเอียดก่อนลบ จากนั้นตอบแค่ `Y` หรือ `y` เพื่อยืนยัน; ตอบอย่างอื่นจะยกเลิกโดยไม่แตะฐานข้อมูล; Export files ยังอยู่
+- `Reset-Data.bat` (แสดงหัวข้อให้เลือกหมายเลข/ชื่อ/ID) หรือ `Reset-Data.bat <topic-id>` — **สั่งได้ทั้งขณะ Plugin/MCP ทำงานอยู่และหลัง Stop** แสดงขอบเขตและรายละเอียดก่อนลบ จากนั้นตอบแค่ `Y` หรือ `y` เพื่อยืนยัน; ตอบอย่างอื่นจะยกเลิกโดยไม่แตะฐานข้อมูล; Export files ยังอยู่
 - `Reset-Data.bat all --purge` — สั่งได้ระหว่างทำงานหรือหลัง Stop เช่นกัน ล้างความจำทั้งหมดและ JSON archives ในพื้นที่ Plugin โดยต้องสั่ง `--purge` อย่างชัดเจน และยืนยันด้วย `Y` หรือ `y`
 - `Export-Data.bat all` — ส่งออกทุกหัวข้อเป็นไฟล์ JSON Archive พร้อม Checksum (ไม่ใช่ไฟล์ ZIP)
 - `Import-Data.bat backup.json merge` — นำเข้าโดย Preview และตรวจความสัมพันธ์ Revision
@@ -76,7 +76,7 @@ Reset ใช้ **SQLite Transaction** สำหรับลบโครงก�
 - หาก Windows ไม่คืนพาธ Process ให้ตรวจ `Win32_Process.ExecutablePath` ผ่าน CIM สำรอง หากยังยืนยัน PID ไม่ได้จะไม่หยุดหรือเปิด Tunnel ซ้ำ
 - `Restart-PluginWorker.ps1` ตรวจความเป็นเจ้าของ PID ของ Tunnel ที่เปิดใหม่ก่อนยืนยัน `readyz`
 - `Status-Plugin.cmd` ตรวจพอร์ตจริงจาก Listener ที่เป็นของ PID และแสดงคำเตือนเมื่อ Settings กับ Runtime Port ไม่ตรงกัน โดยไม่เปลี่ยน Settings เอง
-- Product จริงผ่าน: Stop PID 9572 → Start PID 7436 (18051) → Restart PID 7436 เป็น 10872, มี `restart_complete`, Worker สิ้นสุด, `healthz`/`readyz` ผ่าน และ MCP 9 Tools ครบ
+- Product จริงผ่าน: Stop PID 9572 → Start PID 7436 (18051) → Restart PID 7436 เป็น 10872, มี `restart_complete`, Worker สิ้นสุด, `healthz`/`readyz` ผ่าน และ MCP 12 Tools ครบ
 - Unit/integration tests 18/18 ผ่าน และตรวจ PowerShell Syntax ของไฟล์ที่ปรับปรุงครบ
 
 ## การแก้ Stop-Process: Access is denied (2026-12-01)
@@ -116,7 +116,7 @@ Reset ใช้ **SQLite Transaction** สำหรับลบโครงก�
 
 การทดสอบ Product ปัจจุบันได้ใช้ `Start-Plugin.cmd`, `Stop-Plugin.cmd`, `Restart-Plugin.cmd`, `Status-Plugin.cmd`, `Refresh-Plugin.cmd -KeepLogs`, `Install-Plugin.cmd -SkipTunnelClientDownload`, `Status-PluginCredential.cmd`, `Install/Status/Remove-PluginAutostart.cmd` โดยมีผลลัพธ์ตามที่ระบบรายงาน. ส่วน Clear/Reset ไม่ล้างข้อมูลจริงระหว่างทดสอบ และทดสอบการยืนยัน/ขอบเขตการลบด้วยฐานข้อมูลตัวอย่าง
 
-`Status-Plugin.cmd` จะแสดง `PASS` ได้เมื่อ Tunnel ready และ MCP Probe (9 Tools) ผ่าน ถึงแม้ส่วน Telemetry `/health/mcp` ของ Tunnel ยังเป็น `not_observed`; การตรวจ ChatGPT end-to-end ต้องใช้เครื่องมือ Plugin จากแชทจริงเพิ่มเติม
+`Status-Plugin.cmd` จะแสดง `PASS` ได้เมื่อ Tunnel ready และ MCP Probe (12 Tools) ผ่าน ถึงแม้ส่วน Telemetry `/health/mcp` ของ Tunnel ยังเป็น `not_observed`; การตรวจ ChatGPT end-to-end ต้องใช้เครื่องมือ Plugin จากแชทจริงเพิ่มเติม
 
 ## Source → Product
 
@@ -132,3 +132,11 @@ Remove-Item Env:OU_NO_PAUSE
 ```
 
 Deploy จะสำรองสคริปต์เก่าไว้ที่ `local-backups\plugin-migration-...`, ย้ายไฟล์ชื่อ `*-LConnect.*` ออกจากโฟลเดอร์ราก และไม่แตะ `data\`, `local-secrets\`, `mcp-conf.yaml`, หรือ `tunnel-client.exe`. ไฟล์ Source ใช้ Relative Paths เหมาะกับการย้ายโฟลเดอร์ แต่การผูก Cloud Tunnel/DPAPI/Autostart กับเครื่องต้องตั้งค่าใหม่เมื่อย้ายเครื่อง
+
+## จัดหัวข้อหลักสำหรับ ChatGPT Project หรือเรื่องที่สร้างเอง (v0.4.0)
+
+`Reset-Data.bat` จะแสดงเมนูหัวข้อหลักพร้อมหมายเลข ID ชื่อหัวข้อ วันเวลาสร้างและแก้ไขครั้งล่าสุด ไม่ได้ลบทั้งหมดทันทีอีกต่อไป เลือกด้วยหมายเลข/ชื่อ/ID แล้วตอบ `Y` หรือ `y` เท่านั้นเพื่อยืนยัน ลบเฉพาะหัวข้อที่เลือกกับทุก Revision ของหัวข้อนั้น โดยยังไม่ลบ Credential, Settings, ข้อมูลหัวข้ออื่นหรือ Source Repository
+
+เมื่อต้องการลบทั้งหมดให้ใช้ `Reset-Data.bat all` และถ้าต้องการลบไฟล์ Archive ด้วยจึงใช้ `Reset-Data.bat all --purge` ซึ่งเป็นการดำเนินการที่ต้องตั้งใจระบุเอง
+
+ChatGPT ใช้ `understanding_topics_list`, `understanding_topic_create`, `understanding_topic_assign` เพิ่มเติมจาก 9 MCP Tools เดิม โดยสามารถสร้างหัวข้อใหม่เองสำหรับเรื่องที่สมควรจำ และอัปเดตความเข้าใจล่าสุดตามหัวข้อนั้นได้หาก MCP ทำงานและ AI เรียกบันทึก

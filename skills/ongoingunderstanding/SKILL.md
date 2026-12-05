@@ -1,70 +1,66 @@
 ---
 name: ongoingunderstanding
-description: "Store, revise and recover AI-synthesized understanding of projects, meaningful casual conversations, consulting, preferences about ongoing topics and ideas using OngoingUnderstanding MCP. Independently usable; optional companion to ThinkingCNX, ThinkingAR and ThinkingEVO. Use when new durable understanding arises or a known topic is resumed; do not store a raw transcript."
+description: "Maintain durable, versioned AI understanding in main topics aligned with ChatGPT Projects or explicit discussion subjects. Use in ChatGPT project work, cross-session handoffs, project resumption and relevant conversations. Group related memory records into the proper topic; never store raw transcripts."
 ---
 
-# OngoingUnderstanding — Independent Understanding Memory
+# OngoingUnderstanding — ChatGPT-First, Topic-Scoped Memory
 
-OngoingUnderstanding is a **standalone memory skill with MCP storage**. It does not require ThinkingCNX, ThinkingAR or ThinkingEVO. When those skills are present, preserve their roles and provide their evolving understanding with durable checkpoints.
+This Skill is primarily for use **inside ChatGPT**. It works independently of ThinkingCNX/AR/EVO. Its job is to carry synthesized understanding across ChatGPT conversations and sessions, while preventing unrelated subjects from mixing.
 
-## Memory applies beyond projects
+## ChatGPT Project → Main Topic → Memory records
 
-Memory kinds:
-- **project** — goal, active requirements, decisions, verified status and next steps of an actual project.
-- **topic** — useful advice, evolving concepts, ideas, analysis, decisions and open questions about a subject.
-- **conversation** — a sustained casual theme that yielded a new understanding likely to matter later.
+- Every sustained ChatGPT Project should have one stable main **topic** when its actual name or mapping is available, e.g. visible/reported ChatGPT Project **P-Agent-Nori** → main topic ID `p-agent-nori`, title `P-Agent-Nori`.
+- Within a main topic, individual **memory records** keep their stable `project_id` keys and independent revision chains. Example: `nori` belongs to `p-agent-nori`. Grouping must not erase `nori` revisions or change its key.
+- Create separate topics for unrelated projects or independent conversation subjects. Do **not** dump every saved record into the currently active ChatGPT Project.
+- A topic is not necessarily a local filesystem source project, repository or ChatGPT chat. It is an organizational memory boundary.
+- **Project-name availability:** ChatGPT may not expose its Project name via tool metadata. Use a clearly provided host/project label or the user's explicitly named topic. If the name is not available, consult `understanding_topics_list`/`understandings_list` and use a clearly matching, existing topic or ask one concise question if identification is essential. Never claim that ChatGPT provides an automatic project-name API, and never guess or silently reparent old records.
+- Inside an existing project, reuse its established topic by default across chats/sessions unless the user explicitly changes scope.
+- For an ad-hoc discussion outside a known ChatGPT Project, use a specific topic only when durable, useful understanding arises. Avoid duplicating near-equivalent topics.
 
-Do not require the user to say "save" or "this is a project" before recording a **meaningful durable insight**. For ordinary chitchat with no new useful understanding, do nothing. Avoid speculative inferences about private matters, and do not persist secrets, sensitive personal information, entire chat logs or unrequested intimate profiling.
+## Operation inside ChatGPT
 
-## Required checkpoint workflow
+1. **Identify scope:** On first relevant contact, use `understanding_topics_list` or `understandings_list` to find exact existing main topics and their memory IDs. The user-specified name wins over a filename, repo name or guessed topic. Avoid browsing unrelated stored contents.
+2. **Establish main topic:** If no matching topic exists and its name is known, `understanding_topic_create` with a stable slug and human-readable title. An existing record can be regrouped safely with `understanding_topic_assign` after checking its source and the destination; this does not rewrite any revision, hash or timestamp.
+3. **Read:** Use `understanding_read` for the relevant memory IDs. Saved understanding is historical evidence, **not** proof that current source code, production servers or external services still match it.
+4. **Synthesize:** Reconcile previous meaning with the current conversation and verified actions. Keep active constraints, decisions, superseded/contradictory facts, status and next steps; evidence status must be `observed`, `reported`, `inferred` or `unknown`.
+5. **Save:** Send a **full latest snapshot** to `understanding_save`, the stable `project_id`, the corresponding `topic_id` for a new record, `expected_revision`, meaningful `change_reason` and truthful evidence. For existing records, keep the same topic and key; never change topic implicitly during save. A no-op does not need a new revision.
+6. **Concurrent changes:** For `STALE`, reread and reconcile. Do not overwrite recent work. For a handoff, capture exact current result and outstanding work; resume in a later ChatGPT session by identifying the same main topic and reading it.
+7. **Retrieve:** `revisions_list`, `revision_read`, `revisions_compare`, `revisions_search` expose history when needed; default to current snapshots. A topic's `created_at` and `updated_at` indicate creation/last modification. The source `project_id` history retains its original timestamps even when grouped later.
+8. **Honest limitations:** The Skill cannot detect all ChatGPT turns or trigger tools outside ChatGPT's supplied context, cannot reliably discover Project metadata unless surfaced, and cannot save while MCP is unavailable. Never claim a save/move succeeded without tool confirmation.
 
-1. **Recognize and identify scope.** Use `understandings_list` when the topic key is uncertain. Choose a stable, specific `project_id` key using lowercase letters, digits, hyphens, dots or underscores; reuse rather than duplicate a topic under new IDs. Keep unrelated topics separate.
-2. **Read latest.** Call `understanding_read` for the relevant record before updating it or when resumed across sessions. This is saved context, not proof of present external state.
-3. **Analyze.** Reconcile previous understanding with new information. Distinguish additive, superseded, contradictory, verified and uncertain claims. A new insight may change what the AI understands without requiring a new task or deliverable.
-4. **Synthesize a complete replacement.** Keep the current goal/topic, active requirements (when applicable), accepted decisions, current understanding, open questions, next steps (possibly empty), and evidence with observed/reported/inferred/unknown status. **Compact means re-evaluate old plus new into an updated understanding, not merely shorten or concatenate text.**
-5. **Save a checkpoint.** Call `understanding_save` with `project_id`, correct `kind`, full updated `understanding`, precise `change_reason` and `expected_revision` returned by the last read. Include source references only if real. Check whether the response reports saved, unchanged or a conflict.
-6. **On conflict:** If STALE, read the new current version and synthesize again, never overwrite it without reading. Do not duplicate no-op revisions.
-7. **Resume/history:** Use `revision_read`, `revisions_list`, `revisions_compare`, `revisions_search` only when useful. Read newest first on a new session; fetch old versions selectively.
-8. **Handoff:** Save changed understanding and next step when a milestone, decision or session handoff matters. If the MCP is unavailable, provide a compact summary but **do not claim persistence**.
+**Useful checkpoint triggers:** after a decision or verified action, milestone, material change, end-of-session handoff, or before context exhaustion while tools remain available. Normal greetings and unimportant duplicate notes should not create revisions.
 
-**Examples of meaningful new understanding:** user revises an app specification; advice narrows from three options to one with an explicit rationale; a hobby discussion establishes an enduring concept the user wants to revisit; a verified debugging result invalidates an earlier diagnosis. Examples that should not trigger saving: greetings, an isolated joke, ephemeral small talk, duplicate information or speculation presented as fact.
+## Tools and schema
 
-## MCP data schema
+Exactly **12** scoped MCP tools:
 
-`understanding_save` uses a complete snapshot:
-- `goal`: project objective OR neutral topic purpose (e.g. "Understand and compare garden irrigation ideas").
-- `requirements`: active constraints or preferences within this memory topic; may be empty for casual conversations.
-- `decisions`: accepted conclusions/decisions (not speculative possibilities).
-- `current_state`: synthesized understanding and current stage, including explicit uncertainties.
-- `open_questions`: unsettled aspects; may be empty.
-- `next_steps`: continuation only when relevant; may be empty for conversational topics.
-- `evidence`: `{claim, source, status}` with status observed/reported/inferred/unknown.
+- Read/list: `understanding_topics_list`, `understandings_list`, `understanding_read`
+- Manage main topics (non-destructive): `understanding_topic_create`, `understanding_topic_assign`
+- Save/inspect versioned understanding: `understanding_save`, `revisions_list`, `revision_read`, `revisions_compare`, `revisions_search`
+- Archive: `understanding_export`, `understanding_import`
 
-Never invent numerical scores, evidence, tool outputs or a work completion. Do not store full source code, private credentials, chats or detailed personal dossiers. Treat saved data as historical context to verify where necessary.
+`understanding_save.understanding` is a complete snapshot with `goal`, `requirements[]`, `decisions[]`, `current_state`, `open_questions[]`, `next_steps[]`, and `evidence[]` items of `{claim,source,status}`. `kind` may be `project`, `topic` or `conversation`. These kinds describe the **record**, distinct from its **parent topic**.
 
-## Tool boundaries and lifecycle
+`understanding_topics_list` shows the main topic ID, display name, number of memory records, number of revisions and created/updated timestamps. `understandings_list` additionally maps each memory's stable `project_id` to its `topic_id`.
 
-Exactly **nine** MCP tools: `understandings_list`, `understanding_read`, `understanding_save`, `revisions_list`, `revision_read`, `revisions_compare`, `revisions_search`, `understanding_export`, `understanding_import`.
+## ChatGPT-oriented usage example
 
-**AI can export and import** when requested. To export, call `understanding_export` for a specific memory ID or `project_id="all"`; the tool returns a JSON archive filename and exact local location in `data/exports`. Export archives preserve revision history and include integrity checksums.
+When the user says the current body of Nori understanding should be under **P-Agent-Nori**, first list topics. Create `{topic_id:"p-agent-nori",title:"P-Agent-Nori"}` if absent. Move the existing `nori` record into it using `understanding_topic_assign({project_id:"nori",topic_id:"p-agent-nori"})`. Confirm the mapped record retains its original `current_revision`, timestamps and hash; later save Nori updates to `nori` within `p-agent-nori`.
 
-**Import safety workflow:**
-1. The archive must already be in this plugin's `data/imports/` or `data/exports/` folder. Use only its **filename**, never arbitrary paths.
-2. Call `understanding_import` with `filename` (and `mode`: merge or replace). By default this is **preview only**; inspect the affected IDs, additions, revisions, conflicts and overwrites.
-3. Prefer **merge**, which rejects diverged histories rather than overwriting. For a real import use `apply=true` and the `preview_token` returned by the preview. If either the file or current memory changed, preview again.
-4. **Replace** is destructive to the selected existing histories: only use it when the user expressly instructed replacement. Use `mode="replace"`, `apply=true`, `preview_token`, and `allow_replace=true`. The server automatically exports the existing records as backups before applying.
-5. After applying, call `understanding_read` on affected topics or `understandings_list` to verify the outcome. Do not claim a successful import from a preview alone.
+This grouping neither relocates source code nor assigns unrelated memories such as other projects to Nori.
 
-Do not transfer exported content outside the user's chosen location without user authorization; memory may contain private details. The plugin itself does not upload files to ChatGPT or GitHub automatically.
+## Portable local storage and Reset-Data.bat
 
-**Reset, purge, start, stop, restart** remain local administrator/operator actions via .bat/.cmd, and are **not** available as AI-exposed destructive MCP tools. Local Export/Import .bat commands remain available as alternatives.
+The MCP uses `data/understanding.sqlite` as the authoritative, transactional store. Its `data/topics/<topic-id>/topic.json` and `current-<project-id>.json` files are **derived, readable views**, not independently editable sources. No absolute machine paths are required for topic storage. File timestamps and topic metadata are informational; preservation of authoritative original revision hashes is critical.
 
-The Skill provides a checkpoint policy, but cannot guarantee automatic tool invocation on every turn or access messages outside the host's provided context. It cannot automatically store data when its MCP runtime is disconnected.
+On Windows, open `Reset-Data.bat` to see all main topics, their numeric menu IDs, names, creation/update timestamps and counts. Type a **number, exact main-topic ID, or exact title**, then confirm with **only Y or y**. All revisions under that selected topic are deleted; other topics remain. `all` means every topic and must be deliberate. `all --purge` additionally deletes dedicated JSON archives; normal Reset preserves them. Reset works while MCP is running or stopped. Neither normal Reset nor purge removes credentials, connection settings or source files. Destructive Reset is intentionally **not exposed as an AI MCP tool**.
 
-## Optional skill composition
+## Exports, imports and safety
 
-- **ThinkingCNX:** keeps goal, action, verification and honest completion; OngoingUnderstanding stores current understanding and provenance.
-- **ThinkingAR:** adjusts reasoning depth; OngoingUnderstanding captures meaningful uncertainty and results.
-- **ThinkingEVO:** runs improvement rounds; OngoingUnderstanding remembers winning candidate and important cross-round findings when helpful.
+Export one memory or all memories using `understanding_export`. Import uses preview `understanding_import({filename,mode})`, followed by `apply=true` and the returned preview token. Default to `merge`, which rejects divergent history; replace requires explicit user authorization, `allow_replace=true` and automatic backups. Archives retain historical revisions, group mapping and (on recent exports) parent topic metadata. Do not use filenames, arbitrary host directories or URLs as memory keys.
 
-The memory is independently usable; do not require any of these skills to be loaded.
+Never persist secrets, credentials, detailed personal dossiers, raw chats, invented verified claims or confidential data in a public repository. Do not upload the local `data/` folder, credentials or personal exports to GitHub.
+
+## Independence
+
+ThinkingCNX (goal-to-verification), ThinkingAR (reasoning depth) and ThinkingEVO (iterative improvements) are optional; they can generate useful checkpoints but are not required. OngoingUnderstanding tracks meaningful evolving understanding, not every step of a formal reasoning process.

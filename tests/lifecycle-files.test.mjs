@@ -70,5 +70,5 @@ test("repository has a deployer and a local MCP catalog probe",()=>{
   }
   const probe=fs.readFileSync(path.join(root,"scripts/Probe-PluginMcp.mjs"),"utf8");
   const declared=new Set(probe.match(/"(?:understanding_|understandings_|revision_|revisions_)[a-z_]+"/g)??[]);
-  assert.equal(declared.size,9);
+  assert.equal(declared.size,12);
 });
